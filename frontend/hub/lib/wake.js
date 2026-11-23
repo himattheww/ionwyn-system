@@ -1,4 +1,4 @@
-const capacitor = window.Capacitor ?? window.parent?.Capacitor
+const capacitor = window.parent.Capacitor ?? window.Capacitor
 export const nativeWake = capacitor?.PluginHeaders?.some(plugin => plugin.name === 'Wake') ?? false
 export const canWake = nativeWake || Boolean(navigator.mediaDevices?.getUserMedia && window.Worker && window.WebAssembly && window.AudioContext)
 

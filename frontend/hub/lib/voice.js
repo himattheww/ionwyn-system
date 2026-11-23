@@ -1,4 +1,4 @@
-const capacitor = window.Capacitor ?? window.parent?.Capacitor
+const capacitor = window.parent.Capacitor ?? window.Capacitor
 const native = capacitor?.PluginHeaders?.some(plugin => plugin.name === 'Voice') ?? false
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition
 const blockedBrowser = /\bOPR\/|\bOPT\//.test(navigator.userAgent) || 'brave' in navigator
