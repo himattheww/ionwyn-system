@@ -4,7 +4,6 @@ const DEFAULT_LUNCH_MIN = 60;
 const SHORT_DAY_MIN = 480;
 const OVERTIME_MIN = 480;
 const LATE_AFTER_MIN = 540;
-const OVERTIME_COLOR = '#c9daf8';
 const WEEKEND_COLOR = '#ff0000';
 const HEADER_PERIOD = { row: 4, col: 9 };
 const REKAP_TITLE = 'Keterangan';
@@ -805,11 +804,6 @@ function applyRowRules(sheet) {
   });
   rules.push(
     SpreadsheetApp.newConditionalFormatRule()
-      .whenFormulaSatisfied('=AND(ISNUMBER($D' + FIRST_ROW + '),ISNUMBER($E' + FIRST_ROW + '),ROUND(($E' + FIRST_ROW + '-$D' + FIRST_ROW + '-N($F' + FIRST_ROW + '))*1440,0)>' + OVERTIME_MIN + ')')
-      .setBackground(OVERTIME_COLOR)
-      .setRanges([range])
-      .build(),
-    SpreadsheetApp.newConditionalFormatRule()
       .whenFormulaSatisfied('=WEEKDAY($B' + FIRST_ROW + ',2)>5')
       .setBackground(WEEKEND_COLOR)
       .setRanges([range])
@@ -825,8 +819,12 @@ function applyRowRules(sheet) {
 
 function applyOvertimeFormatting() {
   const ss = SpreadsheetApp.openById(scriptProps().getProperty('SPREADSHEET_ID'));
-  ss.getSheets()
-    .filter(function (sheet) { return /^\d{4}-\d{2}$/.test(sheet.getName()); })
-    .forEach(applyRowRules);
+  ss.getSheets().forEach(function (sheet) {
+    const before = sheet.getConditionalFormatRules();
+    const kept = before.filter(function (rule) { return !isOvertimeRule(rule); });
+    if (/^\d{4}-\d{2}$/.test(sheet.getName())) applyRowRules(sheet);
+    else if (kept.length !== before.length) sheet.setConditionalFormatRules(kept);
+    Logger.log(sheet.getName() + ': ' + (before.length - kept.length) + ' aturan warna lembur dihapus');
+  });
 }
 
