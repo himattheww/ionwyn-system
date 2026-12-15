@@ -11,6 +11,7 @@ import { saveLaps } from './garmin/store.ts';
 import { hourlyPm25, stationReading } from './aqi.ts';
 import { stravaRoutes } from './strava.ts';
 import { connection, exchangeTicket, NeedConnectError, saveTokens, TokenSession } from './garmin/token.ts';
+import { averageBurn, deficitPlan, type WeightGoal } from './energy.ts';
 import { availableMonths, buildMonthlyReport, loadMonth, previousMonth } from './report.ts';
 
 const dateParam = z.object({ date: z.iso.date() });
@@ -34,6 +35,7 @@ const foodBody = z.object({
   protein_g: z.number().min(0).max(500),
 });
 const closeBody = z.object({ closed: z.boolean() });
+const weightGoalBody = z.object({ kg: z.number().min(30).max(300), date: z.iso.date().nullable().optional() });
 const PROTEIN_PER_KG = 1.6;
 const targetBody = z.object({ kcal: z.number().int().min(800).max(6000), note: z.string().trim().max(1000).nullable().optional() });
 const fuelingBody = z.object({
@@ -278,14 +280,27 @@ export function apiRouter(db: Db) {
     res.status(204).end();
   });
 
+  api.put('/weight-goal', async (req, res) => {
+    const body = weightGoalBody.parse(req.body);
+    const value = JSON.stringify({ kg: body.kg, date: body.date ?? null });
+    await db.run(`INSERT INTO fit_settings (key, value) VALUES ('weight_goal', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, [value]);
+    res.status(204).end();
+  });
+
+  api.delete('/weight-goal', async (_req, res) => {
+    await db.run(`DELETE FROM fit_settings WHERE key = 'weight_goal'`);
+    res.status(204).end();
+  });
+
   api.get('/calories', async (req, res) => {
     const days = z.coerce.number().int().min(1).max(90).catch(14).parse(req.query.days);
     const today = jakartaDate();
     const from = addDays(today, -(days - 1));
-    const [burned, intake, foods, closed, target, weight, frequent] = await Promise.all([
+    const burnFrom = addDays(today, -Math.max(days - 1, 14));
+    const [burned, intake, foods, closed, settings, weight, frequent] = await Promise.all([
       db.all<{ date: string; calories_total: number | null; calories_active: number | null; calories_bmr: number | null }>(
         'SELECT date, calories_total, calories_active, calories_bmr FROM fit_recovery_daily WHERE date BETWEEN ? AND ?',
-        [from, today],
+        [burnFrom, today],
       ),
       db.all<{ date: string; kcal: number; note: string | null }>('SELECT date, kcal, note FROM fit_intake_daily WHERE date BETWEEN ? AND ?', [from, today]),
       db.all<{ id: number; date: string; name: string; kcal: number; protein_g: number; created_at: string }>(
@@ -293,19 +308,28 @@ export function apiRouter(db: Db) {
         [from, today],
       ),
       db.all<{ date: string; closed_at: string }>('SELECT date, closed_at FROM fit_food_days WHERE date BETWEEN ? AND ?', [from, today]),
-      db.one<{ value: string }>(`SELECT value FROM fit_settings WHERE key = 'calorie_target'`),
-      db.one<{ kg: number }>('SELECT kg FROM fit_weights ORDER BY date DESC LIMIT 1'),
+      db.all<{ key: string; value: string }>(`SELECT key, value FROM fit_settings WHERE key IN ('calorie_target', 'weight_goal')`),
+      db.one<{ date: string; kg: number }>('SELECT date, kg FROM fit_weights ORDER BY date DESC LIMIT 1'),
       db.all<{ name: string; kcal: number; protein_g: number; times: number }>(
         `SELECT DISTINCT ON (lower(name)) name, kcal, protein_g, count(*) OVER (PARTITION BY lower(name)) AS times
          FROM fit_foods WHERE date >= ? ORDER BY lower(name), created_at DESC`,
         [addDays(today, -60)],
       ),
     ]);
+    const setting = (key: string) => {
+      const row = settings.find((s) => s.key === key);
+      return row ? JSON.parse(row.value) : null;
+    };
     const burnedBy = new Map(burned.map((b) => [b.date, b]));
     const intakeBy = new Map(intake.map((i) => [i.date, i]));
     const closedBy = new Map(closed.map((c) => [c.date, c.closed_at]));
     const foodsBy = Map.groupBy(foods, (f) => f.date);
-    const goal = target ? (JSON.parse(target.value) as { kcal: number; note: string | null; updated_at: string }) : null;
+    const goal = setting('weight_goal') as WeightGoal | null;
+    const burnAvg = averageBurn(burned, today);
+    const plan = deficitPlan(weight ?? null, goal, today);
+    const burnedToday = burnedBy.get(today)?.calories_total ?? null;
+    const expectedBurn = burnAvg || burnedToday != null ? Math.round(Math.max(burnAvg?.kcal ?? 0, burnedToday ?? 0)) : null;
+    const eatTarget = expectedBurn == null ? null : expectedBurn - (plan?.deficit ?? 0);
     const rows = Array.from({ length: days }, (_, i) => addDays(today, -i)).map((date) => {
       const b = burnedBy.get(date);
       const items = foodsBy.get(date) ?? [];
@@ -323,12 +347,20 @@ export function apiRouter(db: Db) {
         foods: items.map(({ id, name, kcal, protein_g, created_at }) => ({ id, name, kcal, protein_g, created_at })),
         closed_at: closedBy.get(date) ?? null,
         deficit: total != null && eaten != null ? Math.round(total - eaten) : null,
-        left_to_target: goal ? goal.kcal - (eaten ?? 0) : null,
+        left_to_target: date === today && eatTarget != null ? eatTarget - (eaten ?? 0) : null,
         partial: date === today,
       };
     });
     res.json({
-      target: goal,
+      target: setting('calorie_target'),
+      plan: {
+        weight: weight ?? null,
+        goal,
+        burn_avg: burnAvg,
+        expected_burn: expectedBurn,
+        eat_target: eatTarget,
+        ...(plan ?? { to_lose: null, deficit: 0, required: null, max: null, eta: null, too_fast: false }),
+      },
       protein_target: weight ? { grams: Math.round(weight.kg * PROTEIN_PER_KG), per_kg: PROTEIN_PER_KG, kg: weight.kg } : null,
       frequent: frequent
         .sort((a, b) => b.times - a.times)

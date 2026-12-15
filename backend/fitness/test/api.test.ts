@@ -81,7 +81,7 @@ describe('kalori', () => {
     expect((await put('/calorie-target', { kcal: 1900, note: 'defisit 500 dari TDEE rata-rata' })).status).toBe(204);
     const { target, days } = await get('/calories?days=3');
     expect(target).toMatchObject({ kcal: 1900, note: 'defisit 500 dari TDEE rata-rata' });
-    expect(days[0]).toMatchObject({ date: today, intake: 1500, left_to_target: 400, partial: true });
+    expect(days[0]).toMatchObject({ date: today, intake: 1500, partial: true });
     expect((await put('/calorie-target', { kcal: 100 })).status).toBe(400);
   });
 
@@ -96,7 +96,7 @@ describe('kalori', () => {
 
     let data = await get('/calories?days=2');
     expect(data.protein_target).toEqual({ grams: 112, per_kg: 1.6, kg: 70 });
-    expect(data.days[0]).toMatchObject({ intake: 870, protein: 67, intake_note: null, left_to_target: 1030, closed_at: null });
+    expect(data.days[0]).toMatchObject({ intake: 870, protein: 67, intake_note: null, closed_at: null });
     expect(data.days[0].foods).toHaveLength(3);
     expect(data.frequent[0]).toEqual({ name: 'oatmeal', kcal: 320, protein_g: 11 });
 
@@ -108,5 +108,21 @@ describe('kalori', () => {
     expect(data.days[0].closed_at).toBeTruthy();
     await put(`/food-days/${today}`, { closed: false });
     expect((await get('/calories?days=1')).days[0].closed_at).toBeNull();
+  });
+
+  it('menyimpan target berat dan menghitung defisit harian', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    await put(`/weights/${today}`, { kg: 70 });
+    expect((await put('/weight-goal', { kg: 67 })).status).toBe(204);
+    let { plan } = await get('/calories?days=1');
+    expect(plan).toMatchObject({ weight: { kg: 70, date: today }, goal: { kg: 67, date: null }, to_lose: 3, deficit: 385, too_fast: false });
+    expect((await put('/weight-goal', { kg: 67, date: today })).status).toBe(204);
+    ({ plan } = await get('/calories?days=1'));
+    expect(plan.too_fast).toBe(true);
+    expect(plan.deficit).toBe(plan.max);
+    expect((await put('/weight-goal', { kg: 10 })).status).toBe(400);
+    expect((await fetch(base + '/weight-goal', { method: 'DELETE' })).status).toBe(204);
+    ({ plan } = await get('/calories?days=1'));
+    expect(plan).toMatchObject({ goal: null, deficit: 0 });
   });
 });

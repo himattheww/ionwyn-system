@@ -165,7 +165,7 @@ export function registerSystemTools(server: McpServer) {
     {
       title: 'Kalori harian',
       description:
-        'Kalori per hari: burned (total terbakar dari Garmin = bmr + active; hari ini masih berjalan, partial=true), intake (jumlah kalori makanan yang dicatat per item, atau angka manual untuk hari lama), protein (gram), foods (daftar makanan), closed_at (diisi kalau makan hari itu sudah ditutup), protein_target (1,6 g/kg berat terakhir), deficit (burned - intake), target makan harian yang tersimpan, dan left_to_target. Pakai untuk menghitung atau mengevaluasi target diet.',
+        'Kalori per hari: burned (total terbakar dari Garmin = bmr + active; hari ini masih berjalan, partial=true), intake (jumlah kalori makanan yang dicatat per item, atau angka manual untuk hari lama), protein (gram), foods (daftar makanan), closed_at (diisi kalau makan hari itu sudah ditutup), protein_target (1,6 g/kg berat terakhir), deficit (burned - intake), dan left_to_target (sisa jatah makan hari ini). plan berisi berat terakhir, target berat (goal), rata-rata terbakar 7 hari lengkap (burn_avg), perkiraan terbakar hari ini (expected_burn), defisit harian dari target berat (0,5% berat/minggu, maks 0,75%), eat_target, dan perkiraan tanggal tercapai (eta). Pakai untuk menghitung atau mengevaluasi diet.',
       inputSchema: { days: z.number().int().min(1).max(90).default(14) },
       annotations: readOnly,
     },
@@ -177,7 +177,7 @@ export function registerSystemTools(server: McpServer) {
     {
       title: 'Simpan target makan harian',
       description:
-        'Menyimpan target kalori masuk per hari (kkal) beserta alasannya, misalnya hasil hitungan dari rata-rata kalori terbakar dikurangi defisit yang disepakati. Tampil di Fitness sebagai "Target makan". Menimpa target sebelumnya.',
+        'Menyimpan target kalori masuk per hari (kkal) beserta alasannya, misalnya hasil hitungan dari rata-rata kalori terbakar dikurangi defisit yang disepakati. Kartu Kalori di Fitness sekarang menghitung jatah makan dari target berat badan, jadi nilai ini hanya disimpan sebagai catatan. Menimpa target sebelumnya.',
       inputSchema: { kcal: z.number().int().min(800).max(6000), note: z.string().trim().max(1000).describe('Dasar hitungan, misalnya "TDEE 14 hari 2.450 - defisit 500"') },
     },
     async ({ kcal, note }) => {
