@@ -109,4 +109,4 @@ export type ActivityContext = {
 };
 
 export type Fueling = { gels: number; gel_km: string | null; drink_ml: number | null; electrolytes: string | null; note: string | null };
-export type Meal = { date: string; protein_met: number; rice_portions: number };
+export type Meal = { date: string; protein_met: number; rice_portions: number; protein_g: number | null; protein_target_g: number | null };

@@ -224,7 +224,7 @@ export function registerSystemTools(server: McpServer) {
         weightKg: z.number().min(20).max(300).optional(),
         sleepMin: z.number().int().min(0).max(1440).optional().describe('Lama tidur dalam menit'),
         rhr: z.number().int().min(25).max(150).optional().describe('Resting heart rate'),
-        proteinMet: z.boolean().optional().describe('Target protein tercapai'),
+        proteinMet: z.boolean().optional().describe('Target protein tercapai. Diabaikan kalau hari itu ada log makanan, karena dihitung otomatis dari protein makanan vs 1,6 g/kg'),
         ricePortions: z.number().min(0).max(20).optional(),
         alcohol: z.boolean().optional(),
         sick: z.boolean().optional(),

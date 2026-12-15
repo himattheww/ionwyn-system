@@ -56,6 +56,20 @@ export function apiRouter(db: Db) {
   const runPattern = async () =>
     JSON.parse((await db.one<{ value: string }>(`SELECT value FROM fit_settings WHERE key = 'run_pattern'`))!.value) as RunPattern;
 
+  const syncProtein = async (date: string) => {
+    const eaten = await db.one<{ protein_g: number | null }>('SELECT sum(protein_g) AS protein_g FROM fit_foods WHERE date = ?', [date]);
+    const weight =
+      (await db.one<{ kg: number }>('SELECT kg FROM fit_weights WHERE date <= ? ORDER BY date DESC LIMIT 1', [date])) ??
+      (await db.one<{ kg: number }>('SELECT kg FROM fit_weights ORDER BY date LIMIT 1'));
+    if (eaten?.protein_g == null || !weight) return;
+    const met = Number(eaten.protein_g >= Math.round(weight.kg * PROTEIN_PER_KG));
+    await db.run(
+      `INSERT INTO fit_meals (date, protein_met, rice_portions) VALUES (?, ?, 0)
+       ON CONFLICT (date) DO UPDATE SET protein_met = excluded.protein_met`,
+      [date, met],
+    );
+  };
+
   const syncStatus = async () => ({
     ...(await db.one('SELECT last_success_at, last_error_at, last_error FROM fit_sync_status WHERE id = 1')),
     running: isSyncRunning(),
@@ -378,13 +392,15 @@ export function apiRouter(db: Db) {
       body.kcal,
       body.protein_g,
     ]);
+    await syncProtein(body.date);
     res.status(201).json(row);
   });
 
   api.delete('/foods/:id', async (req, res) => {
     const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
-    const count = await db.run('DELETE FROM fit_foods WHERE id = ?', [id]);
-    if (!count) return res.status(404).json({ error: 'Makanan tidak ditemukan' });
+    const row = await db.one<{ date: string }>('DELETE FROM fit_foods WHERE id = ? RETURNING date', [id]);
+    if (!row) return res.status(404).json({ error: 'Makanan tidak ditemukan' });
+    await syncProtein(row.date);
     res.status(204).end();
   });
 
@@ -424,11 +440,21 @@ export function apiRouter(db: Db) {
     const { date } = dateParam.parse(req.params);
     const { kg } = weightBody.parse(req.body);
     await db.run('INSERT INTO fit_weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg', [date, kg]);
+    await syncProtein(date);
     res.status(204).end();
   });
 
   api.get('/meals', async (_req, res) => {
-    res.json(await db.all('SELECT date, protein_met, rice_portions FROM fit_meals ORDER BY date DESC LIMIT 60'));
+    res.json(
+      await db.all(
+        `SELECT m.date, m.protein_met, m.rice_portions, f.protein_g,
+          round(coalesce(w.kg, (SELECT kg FROM fit_weights ORDER BY date LIMIT 1)) * ${PROTEIN_PER_KG}) AS protein_target_g
+         FROM fit_meals m
+         LEFT JOIN (SELECT date, sum(protein_g) AS protein_g FROM fit_foods GROUP BY date) f ON f.date = m.date
+         LEFT JOIN LATERAL (SELECT kg FROM fit_weights WHERE date <= m.date ORDER BY date DESC LIMIT 1) w ON true
+         ORDER BY m.date DESC LIMIT 60`,
+      ),
+    );
   });
 
   api.put('/meals/:date', async (req, res) => {
@@ -439,6 +465,7 @@ export function apiRouter(db: Db) {
        ON CONFLICT (date) DO UPDATE SET protein_met = excluded.protein_met, rice_portions = excluded.rice_portions`,
       [date, Number(body.protein_met), body.rice_portions],
     );
+    await syncProtein(date);
     res.status(204).end();
   });
 

@@ -99,6 +99,14 @@ describe('kalori', () => {
     expect(data.days[0]).toMatchObject({ intake: 870, protein: 67, intake_note: null, closed_at: null });
     expect(data.days[0].foods).toHaveLength(3);
     expect(data.frequent[0]).toEqual({ name: 'oatmeal', kcal: 320, protein_g: 11 });
+    const meal = async () => (await get('/meals')).find((m: { date: string }) => m.date === today);
+    expect(await meal()).toMatchObject({ protein_met: 0, rice_portions: 0, protein_g: 66.5, protein_target_g: 112 });
+    expect((await put(`/meals/${today}`, { protein_met: true, rice_portions: 2 })).status).toBe(204);
+    expect(await meal()).toMatchObject({ protein_met: 0, rice_portions: 2 });
+    const shake = await (await post({ date: today, name: 'Whey', kcal: 120, protein_g: 46 })).json();
+    expect(await meal()).toMatchObject({ protein_met: 1, rice_portions: 2 });
+    await fetch(`${base}/foods/${shake.id}`, { method: 'DELETE' });
+    expect((await meal()).protein_met).toBe(0);
 
     expect((await fetch(`${base}/foods/${first.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await fetch(`${base}/foods/${first.id}`, { method: 'DELETE' })).status).toBe(404);

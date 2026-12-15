@@ -24,6 +24,11 @@ const byDate = computed(() => ({
   condition: new Map((conditions.data.value?.conditions ?? []).map((c) => [c.date, c])),
 }));
 
+const autoProtein = computed(() => {
+  const meal = byDate.value.meal.get(date.value);
+  return meal?.protein_g != null ? meal : null;
+});
+
 function fill() {
   const kg = byDate.value.weight.get(date.value);
   const meal = byDate.value.meal.get(date.value);
@@ -89,7 +94,7 @@ const history = computed(() =>
     return {
       date: d,
       kg: kg != null ? `${formatNumber(kg)} kg` : '—',
-      protein: meal ? (meal.protein_met ? 'tercapai' : 'kurang') : 'belum diisi',
+      protein: meal ? `${meal.protein_met ? 'tercapai' : 'kurang'}${meal.protein_g != null ? ` · ${formatNumber(meal.protein_g)}/${meal.protein_target_g} g` : ''}` : 'belum diisi',
       proteinClass: meal ? (meal.protein_met ? 'ok' : 'warn') : '',
       rice: meal ? `${formatNumber(meal.rice_portions)} porsi` : '—',
       condition: cond ? [cond.alcohol && 'alkohol', cond.sick && 'sakit', cond.injured && 'cedera', cond.note].filter(Boolean).join(' · ') || '—' : '—',
@@ -132,7 +137,14 @@ const weightNote = computed(() => {
 
           <div class="card">
             <span class="kicker">B · Makan</span>
-            <div class="field">
+            <div v-if="autoProtein" class="field">
+              Target protein
+              <strong :class="['badge', autoProtein.protein_met ? 'ok' : 'warn']">
+                {{ autoProtein.protein_met ? 'Tercapai' : 'Kurang' }} · {{ formatNumber(autoProtein.protein_g!) }} / {{ autoProtein.protein_target_g }} g
+              </strong>
+              <span class="muted">Otomatis dari log makanan di kartu Kalori.</span>
+            </div>
+            <div v-else class="field">
               Target protein
               <div class="seg full">
                 <label class="seg-opt"><input v-model="form.protein" type="radio" name="protein" :value="true" />Tercapai</label>
