@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { averageOverWindow, legacyAqiToPm25, pm25ToAqi } from '../src/aqi.ts';
+import { averageOverWindow, distanceKm, legacyAqiToPm25, pm25ToAqi } from '../src/aqi.ts';
 import { parseShoes, parseSummary, parseWeather, parseZones } from '../src/garmin/context.ts';
 import { parseCalories, parseHrv, parseReadiness, parseSleep } from '../src/garmin/parse.ts';
 import { hrDrift, parseSeries } from '../src/garmin/series.ts';
@@ -101,5 +101,12 @@ describe('kalori Garmin', () => {
       date: '2026-10-25', calories_total: 2185, calories_active: 172, calories_bmr: 2013,
     });
     expect(parseCalories({ calendarDate: '2026-10-25' })).toBeNull();
+  });
+});
+
+describe('jarak stasiun', () => {
+  it('Jakarta ke Pengerang jauh di atas batas 50 km, antar stasiun Jakarta dekat', () => {
+    expect(distanceKm(-6.2254, 106.8172, 1.3667, 104.1)).toBeGreaterThan(800);
+    expect(distanceKm(-6.2254, 106.8172, -6.1824, 106.8341)).toBeLessThan(10);
   });
 });

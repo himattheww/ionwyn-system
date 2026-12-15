@@ -77,11 +77,21 @@ export async function modelPm25(lat: number, lon: number, start: number, end: nu
   );
 }
 
+const STATION_MAX_KM = 50;
+
+export function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+
 export async function stationReading(lat: number, lon: number, token: string) {
   const res = await fetch(`https://api.waqi.info/feed/geo:${lat};${lon}/?token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`WAQI HTTP ${res.status}`);
   const body = (await res.json()) as { status: string; data?: any };
   if (body.status !== 'ok' || !body.data) throw new Error(`WAQI: ${typeof body.data === 'string' ? body.data : body.status}`);
+  const geo = body.data.city?.geo;
+  if (!Array.isArray(geo) || distanceKm(lat, lon, Number(geo[0]), Number(geo[1])) > STATION_MAX_KM) return null;
   const subIndex = typeof body.data.iaqi?.pm25?.v === 'number' ? body.data.iaqi.pm25.v : null;
   if (subIndex == null) return null;
   const pm25 = legacyAqiToPm25(subIndex);
