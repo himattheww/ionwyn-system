@@ -84,4 +84,29 @@ describe('kalori', () => {
     expect(days[0]).toMatchObject({ date: today, intake: 1500, left_to_target: 400, partial: true });
     expect((await put('/calorie-target', { kcal: 100 })).status).toBe(400);
   });
+
+  it('menjumlahkan makanan, target protein dari berat, dan menutup hari', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    const post = (body: unknown) => fetch(base + '/foods', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await put(`/weights/${today}`, { kg: 70 });
+    const first = await (await post({ date: today, name: 'Oatmeal', kcal: 300, protein_g: 10 })).json();
+    await post({ date: today, name: 'Dada ayam', kcal: 250, protein_g: 45.5 });
+    await post({ date: today, name: 'oatmeal', kcal: 320, protein_g: 11 });
+    expect((await post({ date: today, name: '', kcal: 10, protein_g: 0 })).status).toBe(400);
+
+    let data = await get('/calories?days=2');
+    expect(data.protein_target).toEqual({ grams: 112, per_kg: 1.6, kg: 70 });
+    expect(data.days[0]).toMatchObject({ intake: 870, protein: 67, intake_note: null, left_to_target: 1030, closed_at: null });
+    expect(data.days[0].foods).toHaveLength(3);
+    expect(data.frequent[0]).toEqual({ name: 'oatmeal', kcal: 320, protein_g: 11 });
+
+    expect((await fetch(`${base}/foods/${first.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await fetch(`${base}/foods/${first.id}`, { method: 'DELETE' })).status).toBe(404);
+    expect((await put(`/food-days/${today}`, { closed: true })).status).toBe(204);
+    data = await get('/calories?days=1');
+    expect(data.days[0]).toMatchObject({ intake: 570 });
+    expect(data.days[0].closed_at).toBeTruthy();
+    await put(`/food-days/${today}`, { closed: false });
+    expect((await get('/calories?days=1')).days[0].closed_at).toBeNull();
+  });
 });

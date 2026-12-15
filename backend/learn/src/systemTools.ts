@@ -165,7 +165,7 @@ export function registerSystemTools(server: McpServer) {
     {
       title: 'Kalori harian',
       description:
-        'Kalori per hari: burned (total terbakar dari Garmin = bmr + active; hari ini masih berjalan, partial=true), intake (kalori masuk yang dicatat manual), deficit (burned - intake), target makan harian yang tersimpan, dan left_to_target. Pakai untuk menghitung atau mengevaluasi target diet.',
+        'Kalori per hari: burned (total terbakar dari Garmin = bmr + active; hari ini masih berjalan, partial=true), intake (jumlah kalori makanan yang dicatat per item, atau angka manual untuk hari lama), protein (gram), foods (daftar makanan), closed_at (diisi kalau makan hari itu sudah ditutup), protein_target (1,6 g/kg berat terakhir), deficit (burned - intake), target makan harian yang tersimpan, dan left_to_target. Pakai untuk menghitung atau mengevaluasi target diet.',
       inputSchema: { days: z.number().int().min(1).max(90).default(14) },
       annotations: readOnly,
     },

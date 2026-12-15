@@ -27,6 +27,14 @@ const conditionBody = z.object({
   note: z.string().trim().max(1000).nullable(),
 });
 const intakeBody = z.object({ kcal: z.number().int().min(0).max(10000), note: z.string().trim().max(500).nullable().optional() });
+const foodBody = z.object({
+  date: z.iso.date(),
+  name: z.string().trim().min(1).max(100),
+  kcal: z.number().int().min(0).max(5000),
+  protein_g: z.number().min(0).max(500),
+});
+const closeBody = z.object({ closed: z.boolean() });
+const PROTEIN_PER_KG = 1.6;
 const targetBody = z.object({ kcal: z.number().int().min(800).max(6000), note: z.string().trim().max(1000).nullable().optional() });
 const fuelingBody = z.object({
   gels: z.number().int().min(0).max(30),
@@ -274,34 +282,86 @@ export function apiRouter(db: Db) {
     const days = z.coerce.number().int().min(1).max(90).catch(14).parse(req.query.days);
     const today = jakartaDate();
     const from = addDays(today, -(days - 1));
-    const [burned, intake, target] = await Promise.all([
+    const [burned, intake, foods, closed, target, weight, frequent] = await Promise.all([
       db.all<{ date: string; calories_total: number | null; calories_active: number | null; calories_bmr: number | null }>(
         'SELECT date, calories_total, calories_active, calories_bmr FROM fit_recovery_daily WHERE date BETWEEN ? AND ?',
         [from, today],
       ),
       db.all<{ date: string; kcal: number; note: string | null }>('SELECT date, kcal, note FROM fit_intake_daily WHERE date BETWEEN ? AND ?', [from, today]),
+      db.all<{ id: number; date: string; name: string; kcal: number; protein_g: number; created_at: string }>(
+        'SELECT id, date, name, kcal, protein_g, created_at FROM fit_foods WHERE date BETWEEN ? AND ? ORDER BY created_at',
+        [from, today],
+      ),
+      db.all<{ date: string; closed_at: string }>('SELECT date, closed_at FROM fit_food_days WHERE date BETWEEN ? AND ?', [from, today]),
       db.one<{ value: string }>(`SELECT value FROM fit_settings WHERE key = 'calorie_target'`),
+      db.one<{ kg: number }>('SELECT kg FROM fit_weights ORDER BY date DESC LIMIT 1'),
+      db.all<{ name: string; kcal: number; protein_g: number; times: number }>(
+        `SELECT DISTINCT ON (lower(name)) name, kcal, protein_g, count(*) OVER (PARTITION BY lower(name)) AS times
+         FROM fit_foods WHERE date >= ? ORDER BY lower(name), created_at DESC`,
+        [addDays(today, -60)],
+      ),
     ]);
     const burnedBy = new Map(burned.map((b) => [b.date, b]));
     const intakeBy = new Map(intake.map((i) => [i.date, i]));
+    const closedBy = new Map(closed.map((c) => [c.date, c.closed_at]));
+    const foodsBy = Map.groupBy(foods, (f) => f.date);
     const goal = target ? (JSON.parse(target.value) as { kcal: number; note: string | null; updated_at: string }) : null;
     const rows = Array.from({ length: days }, (_, i) => addDays(today, -i)).map((date) => {
       const b = burnedBy.get(date);
-      const eaten = intakeBy.get(date);
+      const items = foodsBy.get(date) ?? [];
+      const manual = intakeBy.get(date);
+      const eaten = items.length ? items.reduce((sum, f) => sum + f.kcal, 0) : manual?.kcal ?? null;
       const total = b?.calories_total ?? null;
       return {
         date,
         burned: total,
         active: b?.calories_active ?? null,
         bmr: b?.calories_bmr ?? null,
-        intake: eaten?.kcal ?? null,
-        intake_note: eaten?.note ?? null,
-        deficit: total != null && eaten ? Math.round(total - eaten.kcal) : null,
-        left_to_target: goal && eaten ? goal.kcal - eaten.kcal : goal?.kcal ?? null,
+        intake: eaten,
+        intake_note: items.length ? null : manual?.note ?? null,
+        protein: items.length ? Math.round(items.reduce((sum, f) => sum + f.protein_g, 0)) : null,
+        foods: items.map(({ id, name, kcal, protein_g, created_at }) => ({ id, name, kcal, protein_g, created_at })),
+        closed_at: closedBy.get(date) ?? null,
+        deficit: total != null && eaten != null ? Math.round(total - eaten) : null,
+        left_to_target: goal ? goal.kcal - (eaten ?? 0) : null,
         partial: date === today,
       };
     });
-    res.json({ target: goal, days: rows });
+    res.json({
+      target: goal,
+      protein_target: weight ? { grams: Math.round(weight.kg * PROTEIN_PER_KG), per_kg: PROTEIN_PER_KG, kg: weight.kg } : null,
+      frequent: frequent
+        .sort((a, b) => b.times - a.times)
+        .slice(0, 8)
+        .map(({ name, kcal, protein_g }) => ({ name, kcal, protein_g })),
+      days: rows,
+    });
+  });
+
+  api.post('/foods', async (req, res) => {
+    const body = foodBody.parse(req.body);
+    const row = await db.one<{ id: number }>('INSERT INTO fit_foods (date, name, kcal, protein_g) VALUES (?, ?, ?, ?) RETURNING id', [
+      body.date,
+      body.name,
+      body.kcal,
+      body.protein_g,
+    ]);
+    res.status(201).json(row);
+  });
+
+  api.delete('/foods/:id', async (req, res) => {
+    const { id } = z.object({ id: z.coerce.number().int().positive() }).parse(req.params);
+    const count = await db.run('DELETE FROM fit_foods WHERE id = ?', [id]);
+    if (!count) return res.status(404).json({ error: 'Makanan tidak ditemukan' });
+    res.status(204).end();
+  });
+
+  api.put('/food-days/:date', async (req, res) => {
+    const { date } = dateParam.parse(req.params);
+    const { closed } = closeBody.parse(req.body);
+    if (closed) await db.run('INSERT INTO fit_food_days (date) VALUES (?) ON CONFLICT (date) DO UPDATE SET closed_at = now()', [date]);
+    else await db.run('DELETE FROM fit_food_days WHERE date = ?', [date]);
+    res.status(204).end();
   });
 
   api.get('/air', async (_req, res) => {
