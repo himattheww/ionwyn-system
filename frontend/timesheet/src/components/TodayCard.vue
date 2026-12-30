@@ -80,6 +80,7 @@ const third = computed(() => {
 
 const hint = computed(() => {
   if (start.value === null) return isToday.value ? 'Masuk sebelum 09.00 agar tidak tercatat telat' : 'Belum ada jam tercatat'
+  if (live.value && worked.value > WORKDAY) return 'Sudah 8 jam, lembur +' + duration(worked.value - WORKDAY)
   if (live.value) return 'Sisa ' + duration(Math.max(0, (target.value ?? props.now) - props.now)) + ' lagi sampai 8 jam'
   if (end.value === null) return 'Jam keluar belum diisi'
   return worked.value >= WORKDAY ? 'Lembur +' + duration(worked.value - WORKDAY) : 'Kurang ' + duration(WORKDAY - worked.value) + ' dari 8 jam'
