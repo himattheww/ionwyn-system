@@ -22,7 +22,7 @@ const navItems = [
 
 const offlineText = computed(() => {
   const parts: string[] = []
-  if (isOffline.value) parts.push('Offline, menampilkan data terakhir')
+  if (isOffline.value) parts.push('Data terbaru belum bisa diambil, menampilkan data terakhir')
   if (pendingItems.value.length) parts.push(`${pendingItems.value.length} transaksi pending`)
   return parts.join(' · ')
 })

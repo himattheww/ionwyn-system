@@ -17,7 +17,7 @@ export async function cachedQuery<T>(key: string, query: PromiseLike<QueryResult
     writeCache(key, res.data)
     return { data: res.data }
   }
-  if (res.status === 0) {
+  if (res.status === 0 || res.status === 401 || res.status >= 500) {
     isOffline.value = true
     const value = localStorage.getItem(PREFIX + key)
     return { data: value ? (JSON.parse(value) as T | null) : null }
