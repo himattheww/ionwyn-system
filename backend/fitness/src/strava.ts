@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import express, { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from './db.ts';
@@ -15,6 +16,21 @@ const configured = () => {
   const e = env();
   return Boolean(e.clientId && e.clientSecret && e.verifyToken && e.base);
 };
+
+const sign = (expires: string) => createHmac('sha256', env().clientSecret).update(`strava-connect:${expires}`).digest('base64url');
+
+export function newState(now = Date.now()) {
+  const expires = String(now + 10 * 60_000);
+  return `${expires}.${sign(expires)}`;
+}
+
+export function validState(state: unknown, now = Date.now()) {
+  if (typeof state !== 'string' || !env().clientSecret) return false;
+  const [expires = '', signature = ''] = state.split('.');
+  const expected = Buffer.from(sign(expires));
+  const given = Buffer.from(signature);
+  return expected.length === given.length && timingSafeEqual(expected, given) && Number(expires) > now;
+}
 
 async function setting(db: Db, key: string) {
   return (await db.one<{ value: string }>('SELECT value FROM fit_settings WHERE key = ?', [key]))?.value ?? null;
@@ -81,6 +97,7 @@ export function stravaRoutes(db: Db) {
       redirect_uri: `${base}/fit/api/strava/callback`,
       approval_prompt: 'force',
       scope: 'activity:read_all',
+      state: newState(),
     }).toString();
     res.redirect(url.toString());
   });
@@ -89,6 +106,10 @@ export function stravaRoutes(db: Db) {
     const code = z.string().min(1).safeParse(req.query.code);
     if (!code.success) {
       res.redirect('/#/fit/sinkron');
+      return;
+    }
+    if (!validState(req.query.state)) {
+      res.status(400).json({ error: 'Tautan Strava sudah kedaluwarsa. Ulangi dari halaman Sinkron.' });
       return;
     }
     const { clientId, clientSecret } = env();

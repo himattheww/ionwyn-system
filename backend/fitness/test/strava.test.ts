@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { stravaWebhook } from '../src/strava.ts';
+import { newState, stravaRoutes, stravaWebhook, validState } from '../src/strava.ts';
 import { testDb } from './pg.ts';
 
 let base = '';
@@ -23,6 +23,27 @@ afterAll(() => close());
 
 const post = (body: unknown) => fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 const activity = { object_type: 'activity', aspect_type: 'create', owner_id: 42, subscription_id: 7, object_id: 1 };
+
+describe('state penghubung Strava', () => {
+  it('hanya menerima state buatan server yang belum kedaluwarsa', () => {
+    process.env.STRAVA_CLIENT_SECRET = 'rahasia-klien';
+    const state = newState(1_000);
+    expect(validState(state, 2_000)).toBe(true);
+    expect(validState(state, 1_000 + 11 * 60_000)).toBe(false);
+    expect(validState(`9${state}`, 2_000)).toBe(false);
+    for (const wrong of [undefined, '', '.', 'abc', `${Date.now() + 60_000}.`]) expect(validState(wrong)).toBe(false);
+  });
+
+  it('menolak callback tanpa state dan tidak mengganti akun', async () => {
+    const db = await testDb();
+    const server = express().use('/strava', stravaRoutes(db)).listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/strava/callback?code=milik-orang-lain`;
+    expect((await fetch(url)).status).toBe(400);
+    expect(await db.all(`SELECT * FROM fit_settings WHERE key = 'strava_athlete_id'`)).toEqual([]);
+    server.close();
+  });
+});
 
 describe('webhook Strava', () => {
   it('membalas challenge hanya dengan verify token yang benar', async () => {
