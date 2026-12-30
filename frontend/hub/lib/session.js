@@ -1,3 +1,9 @@
+export function safeTarget(next, origin) {
+  if (!next?.startsWith('/') || !URL.canParse(next, origin)) return '/'
+  const url = new URL(next, origin)
+  return url.origin === origin ? url.href : '/'
+}
+
 export async function sessionState() {
   try {
     const response = await fetch('/hub/api/session', { credentials: 'same-origin' })

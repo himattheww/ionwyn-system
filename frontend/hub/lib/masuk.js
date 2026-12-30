@@ -1,4 +1,4 @@
-import { sessionState, signIn } from './session.js'
+import { safeTarget, sessionState, signIn } from './session.js'
 
 const form = document.getElementById('form')
 const error = document.getElementById('error')
@@ -9,8 +9,7 @@ const showError = message => {
   error.hidden = !message
 }
 
-const next = new URLSearchParams(location.search).get('next')
-const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+const target = safeTarget(new URLSearchParams(location.search).get('next'), location.origin)
 
 if ((await sessionState()) !== 'signed-out') location.replace(target)
 

@@ -19,13 +19,21 @@ interface Session {
 
 const verified = new Map<string, { id: string; until: number }>()
 
+function decode(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return ''
+  }
+}
+
 function cookies(req: Request) {
   return Object.fromEntries(
     (req.headers.cookie ?? '')
       .split(';')
       .map(part => part.trim().split('='))
       .filter(([key]) => key)
-      .map(([key, ...value]) => [key, decodeURIComponent(value.join('='))])
+      .map(([key, ...value]) => [key, decode(value.join('='))])
   ) as Record<string, string>
 }
 
@@ -47,6 +55,15 @@ async function grant(type: 'password' | 'refresh_token', body: object) {
   })
   if (!response.ok) return null
   return (await response.json()) as Session
+}
+
+async function revoke(jar: Record<string, string>) {
+  verified.delete(jar[ACCESS] ?? '')
+  const signOut = (token: string) =>
+    fetch(`${supabaseUrl}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: anonKey, authorization: `Bearer ${token}` } })
+  if (jar[ACCESS] && (await signOut(jar[ACCESS])).ok) return
+  const session = jar[REFRESH] ? await grant('refresh_token', { refresh_token: jar[REFRESH] }) : null
+  if (session) await signOut(session.access_token)
 }
 
 async function ownerFromToken(token: string) {
@@ -89,8 +106,9 @@ export function authRoutes() {
     res.json({ ok: true, storageKey })
   })
 
-  router.delete('/hub/api/session', (_req, res) => {
+  router.delete('/hub/api/session', async (req, res) => {
     clearSession(res)
+    await revoke(cookies(req)).catch(error => console.error('Sesi Supabase belum dicabut:', error))
     res.json({ ok: true, storageKey })
   })
 
