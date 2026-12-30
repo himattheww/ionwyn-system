@@ -91,6 +91,7 @@ writeFileSync(
       routes: [
         { src: '^/.*$', headers: securityHeaders, continue: true },
         { src: '^/learn/.*$', headers: { 'Content-Security-Policy': policy(" 'unsafe-eval'") }, continue: true },
+        { src: `^/(${prefixes.join('|')})/assets/.*$`, headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
         { src: `^/(${apiApps.join('|')})/api/(.*)$`, dest: '/api?__path=/$1/api/$2' },
         { src: '^/hub/api/(.*)$', dest: '/api?__path=/hub/api/$1' },
         { src: '^/timesheet/api$', dest: '/api?__path=/timesheet/api' },
