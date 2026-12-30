@@ -33,7 +33,7 @@ export function financeRoutes() {
   const router = Router()
   router.get('/hub/api/finance', async (req, res) => {
     const month = String(req.query.month ?? '')
-    if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month harus YYYY-MM')
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw badRequest('month harus YYYY-MM')
     const user = owner()
     const from = `${month}-01`
     const [transactions, accounts, items, debts] = await Promise.all([
@@ -93,7 +93,7 @@ export function financeRoutes() {
     })
   })
   router.delete('/hub/api/finance/transactions/:id', async (req, res) => {
-    if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) throw badRequest('id transaksi tidak valid')
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(req.params.id)) throw badRequest('id transaksi tidak valid')
     const [deleted] = await db()<{ date: string; type: string; amount: number; category: string; note: string | null }[]>`
       delete from public.transactions where id = ${req.params.id} and user_id = ${owner()}
       returning date::text as date, type, amount::float8 as amount, category, note`

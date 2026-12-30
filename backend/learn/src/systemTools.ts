@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
 const date = z.iso.date().describe('Tanggal YYYY-MM-DD')
-const month = z.string().regex(/^\d{4}-\d{2}$/).describe('Bulan YYYY-MM')
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('Bulan YYYY-MM')
 const readOnly = { readOnlyHint: true }
 
 async function call(method: string, path: string, body?: unknown, contentType = 'application/json') {

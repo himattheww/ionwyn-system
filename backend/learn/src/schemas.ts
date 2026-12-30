@@ -72,5 +72,7 @@ export const completeRequest = z.object({ durationMin: z.number().int().min(1).m
 
 export const codeAttemptRequest = z.object({
   code: z.string().min(1).max(20_000),
-  results: z.object({ passed: z.number().int().min(0), total: z.number().int().min(1) }),
+  results: z
+    .object({ passed: z.number().int().min(0), total: z.number().int().min(1) })
+    .refine((r) => r.passed <= r.total, { message: 'Jumlah lulus melebihi jumlah tes' }),
 })

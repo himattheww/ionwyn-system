@@ -420,9 +420,10 @@ export function apiRouter(db: Db) {
     const lon = last?.start_lon ?? 106.8456;
     const token = process.env.WAQI_TOKEN;
     const [hours, station] = await Promise.all([
-      hourlyPm25(lat, lon),
+      hourlyPm25(lat, lon).catch(() => null),
       token ? stationReading(lat, lon, token).catch(() => null) : Promise.resolve(null),
     ]);
+    if (!hours) return res.status(502).json({ error: 'layanan kualitas udara tidak membalas, coba lagi nanti' });
     res.json({ location: { lat, lon, from: last ? `lari ${last.date}` : 'Jakarta' }, hours, station });
   });
 
