@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path'
 import postgres from 'postgres'
 import { backupFolder, root } from './apps.mjs'
 
+process.umask(0o077)
+
 const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).replace(' ', '_').replaceAll(':', '')
 const target = join(backupFolder, 'harian', stamp)
 const keep = Number(process.env.BACKUP_KEEP ?? 30)
