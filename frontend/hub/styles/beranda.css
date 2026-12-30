@@ -131,6 +131,7 @@
   grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: baseline;
+  overflow-wrap: anywhere;
   padding: var(--space-3) 0;
   border-bottom: var(--hair) solid var(--rule-soft);
 }

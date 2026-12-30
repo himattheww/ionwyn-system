@@ -26,8 +26,8 @@
 .btn-fund { width: 26px; height: 26px; background: var(--color-accent-100); color: var(--color-accent-700); border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s; }
 .btn-fund:hover { background: var(--color-accent-300); }
 .btn-del { width: 26px; height: 26px; background: none; border: 0.5px solid var(--color-border-tertiary); border-radius: 6px; cursor: pointer; color: var(--color-text-tertiary); display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
-.btn-del:hover { background: #FCEBEB; color: #E24B4A; border-color: transparent; }
-.goal-name { font-size: 15px; font-weight: 500; color: var(--color-text-primary); }
+.btn-del:hover { background: #FCEBEB; color: var(--bad); border-color: transparent; }
+.goal-name { overflow-wrap: anywhere; font-size: 15px; font-weight: 500; color: var(--color-text-primary); }
 .goal-progress-label { display: flex; justify-content: space-between; align-items: center; }
 .goal-collected { font-size: 14px; font-weight: 500; color: var(--color-text-primary); }
 .goal-pct-badge { font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 20px; }

@@ -94,6 +94,7 @@ dd {
 }
 
 .page {
+  grid-template-columns: minmax(0, 1fr);
   max-width: 1160px;
   margin: 0 auto;
   padding: 48px 24px 64px;
@@ -1130,6 +1131,16 @@ button.day-row.selected:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-2);
+}
+
+@media (max-width: 420px) {
+  .hero h1 {
+    font-size: 38px;
+  }
+
+  .wall-clock {
+    width: 72px;
+  }
 }
 
 @media (max-width: 640px) {

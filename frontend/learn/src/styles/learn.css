@@ -522,6 +522,14 @@ h3 {
   font-weight: 600;
 }
 
+h1,
+h2,
+h3,
+.back,
+.prompt-text {
+  overflow-wrap: anywhere;
+}
+
 .kicker {
   font: 600 var(--text-xs) / 1.4 var(--font-sans);
   letter-spacing: 0.12em;

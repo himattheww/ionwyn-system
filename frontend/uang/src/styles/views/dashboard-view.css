@@ -18,7 +18,7 @@
 .spinner-sm { width: 12px; height: 12px; border: 1.5px solid var(--color-divider); border-top-color: var(--color-text); border-radius: 50%; animation: spin 0.7s linear infinite; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.allowance { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-6); padding: var(--space-6); background: var(--sheet); border: 1px solid var(--ink-2); }
+.allowance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--space-6); padding: var(--space-6); background: var(--sheet); border: 1px solid var(--ink-2); }
 .allow-main { display: flex; flex-direction: column; gap: var(--space-3); }
 .allow-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .allow-amount {
@@ -32,7 +32,7 @@
 .allow-bar.lvl-warn .allow-bar-fill { background: var(--color-accent); }
 .allow-bar.lvl-over .allow-bar-fill { background: var(--color-accent-600); }
 .allow-bar.lvl-far .allow-bar-fill { background: var(--color-accent-800); }
-.allow-meta { display: flex; justify-content: space-between; font-size: 13px; color: var(--color-neutral-700); }
+.allow-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); font-size: 13px; color: var(--color-neutral-700); }
 
 .allow-side { display: flex; flex-direction: column; border-left: 1px solid var(--color-divider); padding-left: var(--space-6); }
 .side-row { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-divider); }
@@ -54,6 +54,7 @@
   border-bottom: 4px double var(--ink);
 }
 .summary-item {
+  min-width: 0; overflow-wrap: anywhere;
   display: flex; flex-direction: column; gap: 4px;
   padding: var(--space-5);
   border-right: 1px solid var(--rule-soft);
@@ -67,8 +68,8 @@
 .summary-value.expense { color: var(--bad); }
 .summary-sub { font-size: 12px; font-style: italic; color: var(--color-neutral-600); }
 
-.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-8); }
-.block { display: flex; flex-direction: column; gap: var(--space-4); }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--space-8); }
+.block { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 .block-head {
   display: flex; align-items: baseline; justify-content: space-between;
   border-bottom: 3px double var(--ink); padding-bottom: var(--space-2);
@@ -77,11 +78,12 @@
 .block-title { margin: 0; font-size: 26px; font-weight: 600; }
 .block-link { font-size: 13px; }
 .empty-inline { margin: 0; font-size: 13px; color: var(--color-neutral-600); }
+.empty-inline a { text-decoration: underline; }
 
 .rows { display: flex; flex-direction: column; gap: var(--space-4); }
 .budget-row { display: flex; flex-direction: column; gap: 6px; }
 .row-top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.row-name { font-size: 14px; }
+.row-name { font-size: 14px; overflow-wrap: anywhere; }
 .row-hint { font-size: 12px; color: var(--color-neutral-600); }
 .row-pct { font-size: 12px; color: var(--color-neutral-700); }
 .row-pct.over { color: var(--color-accent-700); }
@@ -119,11 +121,11 @@
   .header-actions .c-input { flex: 1; }
   .header-actions .c-btn-primary { width: 100%; }
   .allow-side { border-left: none; padding-left: 0; border-top: 1px solid var(--color-divider); padding-top: var(--space-3); }
-  .summary { grid-template-columns: 1fr 1fr; }
+  .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-item:nth-child(2n) { border-right: none; }
   .summary-item:nth-child(-n+2) { border-bottom: 1px solid var(--color-divider); }
   .summary-value { font-size: 22px; }
-  .two-col { grid-template-columns: 1fr; }
+  .two-col { grid-template-columns: minmax(0, 1fr); }
   .tx-row { grid-template-columns: 56px 1fr auto; }
   .tx-row > :nth-child(3) { display: none; }
 }

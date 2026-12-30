@@ -513,6 +513,7 @@ p.meta {
 }
 
 .item-title {
+  overflow-wrap: anywhere;
   font-size: 17px;
   font-weight: 600;
   line-height: 1.25;
@@ -910,6 +911,7 @@ p.meta {
 }
 
 .toast {
+  overflow-wrap: anywhere;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -921,7 +923,7 @@ p.meta {
 }
 
 .toast .meta {
-  color: var(--neutral-400);
+  color: inherit;
 }
 
 .toast button {

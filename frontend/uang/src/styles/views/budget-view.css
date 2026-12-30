@@ -42,7 +42,7 @@
 .bcard-name { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; color: var(--color-text-primary); }
 .bcard-dot { width: 9px; height: 9px; border-radius: 50%; }
 .bcard-pct { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); }
-.bcard-pct.over { color: #E24B4A; }
+.bcard-pct.over { color: var(--bad); }
 .progress-bar { height: 5px; background: var(--color-background-secondary); border-radius: 4px; overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 4px; transition: width 0.4s; }
 .bcard-amounts { display: flex; align-items: center; gap: 4px; font-size: 13px; }
@@ -50,7 +50,7 @@
 .of { color: var(--color-text-tertiary); }
 .bud { color: var(--color-text-secondary); }
 .remaining { font-size: 12px; color: var(--color-accent-700); }
-.remaining.over { color: #E24B4A; font-weight: 500; }
+.remaining.over { color: var(--bad); font-weight: 500; }
 
 /* ── Responsive ── */
 @media (max-width: 768px) {

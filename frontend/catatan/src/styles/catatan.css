@@ -198,6 +198,11 @@ mark {
   gap: var(--space-3);
 }
 
+.clamp,
+.card-text {
+  overflow-wrap: anywhere;
+}
+
 .clamp {
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -1001,10 +1006,6 @@ a.day:hover {
 .day-future {
   color: var(--ink-3);
   border-color: color-mix(in srgb, var(--rule-soft) 50%, transparent);
-}
-
-.day-outside {
-  opacity: 0.45;
 }
 
 .day-filled .day-dot,

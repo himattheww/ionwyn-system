@@ -38,7 +38,7 @@ const goTo = (offset: number) => router.push({ query: { bulan: addMonths(month.v
     </div>
 
     <AsyncState :loading="loading" :error="error" @retry="reload">
-      <p class="muted month-count">{{ countText }} · Tanggal lewat yang kosong masih bisa diisi dan ditandai susulan.</p>
+      <p class="muted month-count">{{ countText }} · Yang bisa disusulkan hanya catatan kemarin.</p>
       <div class="calendar">
         <span v-for="w in weekdays" :key="w" class="weekday">{{ w }}</span>
         <template v-for="day in days" :key="day">

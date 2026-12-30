@@ -21,6 +21,7 @@
   color: var(--ink-2);
 }
 .size {
+  position: relative;
   display: grid;
   gap: 2px;
   min-height: 64px;
@@ -30,6 +31,8 @@
 }
 .size input {
   position: absolute;
+  inset: 0;
+  margin: 0;
   opacity: 0;
 }
 .size strong {
@@ -59,6 +62,7 @@
   margin-bottom: var(--space-6);
 }
 .wish {
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--space-2);
   padding: var(--space-5);
