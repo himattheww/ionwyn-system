@@ -57,6 +57,30 @@ writeFileSync(
   )
 )
 
+const supabase = process.env.VITE_SUPABASE_URL ? new URL(process.env.VITE_SUPABASE_URL).origin : 'https://*.supabase.co'
+const policy = (script = '') =>
+  [
+    "default-src 'self'",
+    `script-src 'self' 'wasm-unsafe-eval'${script}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    `img-src 'self' data: blob: ${supabase}`,
+    `connect-src 'self' ${supabase} https://script.google.com https://script.googleusercontent.com`,
+    "media-src 'self' blob:",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*",
+    "frame-ancestors 'self'"
+  ].join('; ')
+const securityHeaders = {
+  'Content-Security-Policy': policy(),
+  'X-Frame-Options': 'SAMEORIGIN',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)'
+}
+
 const prefixes = builds.map(b => b.name)
 const apiApps = ['catatan', 'fit', 'leveling', 'learn']
 writeFileSync(
@@ -65,6 +89,8 @@ writeFileSync(
     {
       version: 3,
       routes: [
+        { src: '^/.*$', headers: securityHeaders, continue: true },
+        { src: '^/learn/.*$', headers: { 'Content-Security-Policy': policy(" 'unsafe-eval'") }, continue: true },
         { src: `^/(${apiApps.join('|')})/api/(.*)$`, dest: '/api?__path=/$1/api/$2' },
         { src: '^/hub/api/(.*)$', dest: '/api?__path=/hub/api/$1' },
         { src: '^/timesheet/api$', dest: '/api?__path=/timesheet/api' },
