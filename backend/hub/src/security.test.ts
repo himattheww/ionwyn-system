@@ -69,6 +69,14 @@ describe('login', () => {
 describe('return address after login', () => {
   const origin = 'https://ionwyn.example'
 
+  it('forgets account data on this device after sign out', async () => {
+    const { forgetAccountData } = await import(String(new URL('../../../frontend/hub/lib/session.js', import.meta.url)))
+    const kept: Record<string, unknown> = { 'cache:u:accounts': '1', 'beranda:terakhir': '1', 'timesheet.bulan:2026-12': '1', 'timesheet.settings': '1', wake: '1' }
+    const storage = Object.defineProperty(kept, 'removeItem', { value: (key: string) => delete kept[key] })
+    forgetAccountData(storage)
+    expect(Object.keys(kept)).toEqual(['timesheet.settings', 'wake'])
+  })
+
   it('stays on this site', async () => {
     const { safeTarget } = await import(String(new URL('../../../frontend/hub/lib/session.js', import.meta.url)))
     for (const next of [null, '', 'jadwal', 'https://jahat.example', '//jahat.example', '/\\jahat.example', '/\t/jahat.example', '/\n//jahat.example', 'javascript:alert(1)']) {

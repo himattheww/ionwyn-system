@@ -25,8 +25,15 @@ export async function signIn(email, password) {
   localStorage.setItem(body.storageKey, JSON.stringify(body.session))
 }
 
+const accountData = ['cache:', 'beranda:', 'timesheet.bulan:']
+
+export function forgetAccountData(storage) {
+  for (const key of Object.keys(storage)) if (accountData.some(prefix => key.startsWith(prefix))) storage.removeItem(key)
+}
+
 export async function signOut() {
   const response = await fetch('/hub/api/session', { method: 'DELETE' })
   const body = await response.json().catch(() => ({}))
   if (body.storageKey) localStorage.removeItem(body.storageKey)
+  forgetAccountData(localStorage)
 }
