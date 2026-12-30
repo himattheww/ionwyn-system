@@ -117,7 +117,7 @@ const lineOptions = computed<{ series: any; options: ApexOptions }>(() => {
         <p class="page-sub">Analisis visual keuanganmu</p>
       </div>
       <div class="controls">
-        <input type="month" v-model="selectedMonth" class="month-pick" />
+        <input type="month" v-model="selectedMonth" class="month-pick" aria-label="Bulan" />
       </div>
     </div>
 
@@ -142,7 +142,7 @@ const lineOptions = computed<{ series: any; options: ApexOptions }>(() => {
           <h2 class="chart-title">Perbandingan bulanan</h2>
           <div class="compare-picker">
             <span class="compare-label">Bandingkan dengan:</span>
-            <input type="month" v-model="compareMonth" class="month-pick small" />
+            <input type="month" v-model="compareMonth" class="month-pick small" aria-label="Bulan pembanding" />
           </div>
           <VueApexCharts type="bar" height="220" :series="barOptions.series" :options="barOptions.options" />
         </div>

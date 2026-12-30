@@ -115,7 +115,7 @@ async function finish() {
           <label>Pemasukan bulanan</label>
           <div class="input-prefix-wrap">
             <span class="input-prefix">Rp</span>
-            <input type="text" inputmode="numeric" :value="incomeInput" @input="onIncomeInput" placeholder="5.000.000" autofocus />
+            <input aria-label="Pemasukan bulanan" type="text" inputmode="numeric" :value="incomeInput" @input="onIncomeInput" placeholder="5.000.000" autofocus />
           </div>
         </div>
         <div v-if="error" class="error-msg">{{ error }}</div>

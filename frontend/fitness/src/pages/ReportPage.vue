@@ -118,7 +118,7 @@ function delta(current: number | null, previous: number | null, unit = '', digit
         <div class="card">
           <h2>Yang sudah dilakukan</h2>
           <p v-if="!report.byType.length" class="state">Belum ada aktivitas.</p>
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap" tabindex="0">
             <table>
               <thead>
                 <tr>

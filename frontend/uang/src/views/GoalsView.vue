@@ -144,7 +144,7 @@ function progressColor(pct: number) {
 
               <div class="goal-progress-label">
                 <span class="goal-collected">{{ formatRp(g.current_amount) }}</span>
-                <span class="goal-pct-badge" :style="{ color: progressColor(progress(g)), background: progressColor(progress(g)) + '18' }">{{ progress(g) }}%</span>
+                <span class="goal-pct-badge" :style="{ background: progressColor(progress(g)) + '18' }">{{ progress(g) }}%</span>
               </div>
 
               <div class="progress-track">
@@ -195,9 +195,9 @@ function progressColor(pct: number) {
           <h2 class="modal-title">Buat saving goal</h2>
           <button class="modal-close" @click="showForm = false"><svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
         </div>
-        <div class="form-field"><label>Nama goal</label><input type="text" v-model="form.name" placeholder="Misal: Beli laptop, Liburan Jepang..." autofocus /></div>
-        <div class="form-field"><label>Target jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input type="number" v-model="form.target_amount" placeholder="0" min="0" /></div></div>
-        <div class="form-field"><label>Deadline (opsional)</label><input type="date" v-model="form.deadline" /></div>
+        <div class="form-field"><label>Nama goal</label><input aria-label="Nama goal" type="text" v-model="form.name" placeholder="Misal: Beli laptop, Liburan Jepang..." autofocus /></div>
+        <div class="form-field"><label>Target jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input aria-label="Target jumlah" type="number" v-model="form.target_amount" placeholder="0" min="0" /></div></div>
+        <div class="form-field"><label>Deadline (opsional)</label><input aria-label="Deadline (opsional)" type="date" v-model="form.deadline" /></div>
         <div v-if="error" class="error-msg">{{ error }}</div>
         <div class="modal-footer">
           <button class="btn-cancel" @click="showForm = false">Batal</button>

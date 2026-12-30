@@ -117,7 +117,7 @@ const days = computed(() => {
             </span>
           </span>
         </summary>
-        <div v-if="day.rows.length" class="table-scroll">
+        <div v-if="day.rows.length" class="table-scroll" tabindex="0">
           <table class="table">
             <thead>
               <tr>

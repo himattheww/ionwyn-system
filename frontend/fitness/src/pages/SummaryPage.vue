@@ -198,7 +198,7 @@ const reportBanner = computed(() => {
               <span v-if="data.strengthSessions">Beban <strong>{{ data.strengthSessions }} sesi</strong></span>
             </div>
           </div>
-          <div class="week-scroll">
+          <div class="week-scroll" tabindex="0">
             <div class="week-inner">
               <div class="week-grid">
                 <div v-for="d in days" :key="d.date" :class="['bp', 'day-cell', d.st, { today: d.isToday, rest: d.st === 'rest' || d.st === 'today-rest' }]">
@@ -289,7 +289,7 @@ const reportBanner = computed(() => {
             <h3>04 — Aktivitas terakhir</h3>
             <RouterLink to="/aktivitas">Semua aktivitas</RouterLink>
           </div>
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table>
               <thead>
                 <tr><th>Tanggal</th><th>Aktivitas</th><th>Jarak</th><th>Durasi</th><th>Pace</th><th>HR</th></tr>

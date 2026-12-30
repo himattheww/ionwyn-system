@@ -185,7 +185,7 @@ const weightNote = computed(() => {
 
       <div class="block">
         <h3>Riwayat 14 hari</h3>
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table>
             <thead>
               <tr><th>Tanggal</th><th>Berat</th><th>Protein</th><th>Nasi</th><th>Kondisi</th></tr>

@@ -173,7 +173,7 @@ const setClosed = (value: boolean) => run(() => api(`/food-days/${today()}`, { m
       </template>
       <p v-if="message" class="toast toast-error">{{ message }}</p>
 
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0">
         <table>
           <thead>
             <tr><th>Tanggal</th><th>Terbakar</th><th>Masuk</th><th>Protein</th><th>Defisit</th></tr>

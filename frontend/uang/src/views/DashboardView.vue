@@ -109,7 +109,7 @@ const signed = (n: number) => (n < 0 ? '− ' : '') + formatRpAbs(n)
         <h1 class="page-title">Keuangan</h1>
       </div>
       <div class="header-actions">
-        <input type="month" v-model="selectedExportMonth" class="c-input" />
+        <input type="month" v-model="selectedExportMonth" class="c-input" aria-label="Bulan untuk PDF" />
         <button class="c-btn c-btn-secondary" @click="doExport" :disabled="exporting">
           <svg v-if="!exporting" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
           <span v-else class="spinner-sm"></span>

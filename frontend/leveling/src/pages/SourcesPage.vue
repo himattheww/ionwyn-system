@@ -59,7 +59,7 @@ async function recalculate() {
         <span class="small">Hitung terakhir: {{ formatTime(data.calculatedAt) }}</span>
         <span v-if="message" class="small message" :class="{ failed }">{{ message }}</span>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll" tabindex="0">
         <table class="table">
           <thead>
             <tr>

@@ -91,7 +91,7 @@ function download() {
         <p v-else-if="!laps.length" class="notice">Garmin tidak mengirim data lap untuk aktivitas ini.</p>
 
         <div v-else class="card flush">
-          <div class="table-wrap">
+          <div class="table-wrap" tabindex="0">
             <table class="laps">
               <thead>
                 <tr>

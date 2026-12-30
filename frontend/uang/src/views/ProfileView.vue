@@ -76,11 +76,11 @@ function initials(name: string) {
 
         <div class="form-field">
           <label>Nama lengkap</label>
-          <input type="text" v-model="nameEdit" placeholder="Nama kamu" />
+          <input aria-label="Nama lengkap" type="text" v-model="nameEdit" placeholder="Nama kamu" />
         </div>
         <div class="form-field">
           <label>Mata uang</label>
-          <select v-model="currencyEdit">
+          <select aria-label="Mata uang" v-model="currencyEdit">
             <option v-for="c in currencies" :key="c" :value="c">{{ c }}</option>
           </select>
         </div>
@@ -93,7 +93,7 @@ function initials(name: string) {
           <label>Income bulanan</label>
           <div class="input-prefix-wrap">
             <span class="input-prefix">Rp</span>
-            <input type="number" v-model.number="incomeEdit" placeholder="0" />
+            <input aria-label="Income bulanan" type="number" v-model.number="incomeEdit" placeholder="0" />
           </div>
           <p class="field-hint">Digunakan untuk menghitung alokasi budget</p>
         </div>

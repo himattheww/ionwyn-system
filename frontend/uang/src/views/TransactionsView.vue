@@ -337,7 +337,7 @@ function daysUntilClass(date: string) {
       </div>
 
       <div class="filters">
-        <input type="month" v-model="filterMonth" class="filter-input" />
+        <input type="month" v-model="filterMonth" class="filter-input" aria-label="Bulan" />
         <select v-model="filterAccount" class="filter-input" aria-label="Rekening">
           <option value="all">Semua rekening</option>
           <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
@@ -436,19 +436,19 @@ function daysUntilClass(date: string) {
         <div class="type-tabs">
           <button v-for="k in kinds" :key="k" :class="['type-tab', { active: form.type === k }]" @click="form.type = k">{{ kindLabels[k] }}</button>
         </div>
-        <div class="form-field"><label>Jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input type="number" v-model="form.amount" placeholder="0" min="0" /></div></div>
+        <div class="form-field"><label>Jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input aria-label="Jumlah" type="number" v-model="form.amount" placeholder="0" min="0" /></div></div>
 
         <template v-if="form.type === 'expense'">
           <div class="form-field">
             <label>Pos</label>
-            <select v-model="form.itemId">
+            <select aria-label="Pos" v-model="form.itemId">
               <option v-for="i in spendItems" :key="i.id" :value="i.id">{{ i.name }}</option>
               <option value="">Lainnya (di luar pos)</option>
             </select>
           </div>
           <div v-if="ledger.debts.length" class="form-field">
             <label>Bayar cicilan/utang</label>
-            <select v-model="form.debtId">
+            <select aria-label="Bayar cicilan/utang" v-model="form.debtId">
               <option value="">Tidak</option>
               <option v-for="d in ledger.debts" :key="d.id" :value="d.id">{{ d.name }}</option>
             </select>
@@ -456,7 +456,7 @@ function daysUntilClass(date: string) {
         </template>
         <div v-else-if="form.type === 'income'" class="form-field">
           <label>Kategori</label>
-          <select v-model="form.category"><option v-for="c in incomeCategories" :key="c" :value="c">{{ categoryLabel(c) }}</option></select>
+          <select aria-label="Kategori" v-model="form.category"><option v-for="c in incomeCategories" :key="c" :value="c">{{ categoryLabel(c) }}</option></select>
         </div>
 
         <div class="form-field">
@@ -465,7 +465,7 @@ function daysUntilClass(date: string) {
         </div>
         <div v-if="form.type === 'transfer'" class="form-field">
           <label>Ke rekening</label>
-          <select v-model="form.toAccountId">
+          <select aria-label="Ke rekening" v-model="form.toAccountId">
             <option value="" disabled>Pilih rekening</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id" :disabled="a.id === form.accountId">{{ a.name }}</option>
           </select>
@@ -476,8 +476,8 @@ function daysUntilClass(date: string) {
           <span>Dadakan (tidak terencana)</span>
         </label>
 
-        <div class="form-field"><label>Tanggal</label><input type="date" v-model="form.date" /></div>
-        <div class="form-field"><label>Catatan (opsional)</label><input type="text" v-model="form.note" placeholder="Misal: makan siang, belanja bulanan..." /></div>
+        <div class="form-field"><label>Tanggal</label><input aria-label="Tanggal" type="date" v-model="form.date" /></div>
+        <div class="form-field"><label>Catatan (opsional)</label><input aria-label="Catatan (opsional)" type="text" v-model="form.note" placeholder="Misal: makan siang, belanja bulanan..." /></div>
         <div v-if="error" class="error-msg">{{ error }}</div>
         <div class="modal-footer">
           <button class="btn-cancel" @click="showForm = false">Batal</button>
@@ -496,29 +496,29 @@ function daysUntilClass(date: string) {
           <button :class="['type-tab', { active: rForm.type === 'expense' }]" @click="rForm.type = 'expense'">Pengeluaran</button>
           <button :class="['type-tab', { active: rForm.type === 'income' }]" @click="rForm.type = 'income'">Pemasukan</button>
         </div>
-        <div class="form-field"><label>Nama tagihan</label><input type="text" v-model="rForm.name" placeholder="Misal: Spotify, Kos, Cicilan HP..." /></div>
-        <div class="form-field"><label>Jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input type="number" v-model="rForm.amount" placeholder="0" min="0" /></div></div>
+        <div class="form-field"><label>Nama tagihan</label><input aria-label="Nama tagihan" type="text" v-model="rForm.name" placeholder="Misal: Spotify, Kos, Cicilan HP..." /></div>
+        <div class="form-field"><label>Jumlah</label><div class="input-prefix-wrap"><span class="input-prefix">Rp</span><input aria-label="Jumlah" type="number" v-model="rForm.amount" placeholder="0" min="0" /></div></div>
         <div v-if="rForm.type === 'expense'" class="form-field">
           <label>Pos</label>
-          <select v-model="rForm.itemId">
+          <select aria-label="Pos" v-model="rForm.itemId">
             <option v-for="i in spendItems" :key="i.id" :value="i.id">{{ i.name }}</option>
             <option value="">Lainnya (di luar pos)</option>
           </select>
         </div>
         <div v-else class="form-field">
           <label>Kategori</label>
-          <select v-model="rForm.category"><option v-for="c in incomeCategories" :key="c" :value="c">{{ categoryLabel(c) }}</option></select>
+          <select aria-label="Kategori" v-model="rForm.category"><option v-for="c in incomeCategories" :key="c" :value="c">{{ categoryLabel(c) }}</option></select>
         </div>
         <div class="form-field">
           <label>Rekening</label>
-          <select v-model="rForm.accountId"><option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option></select>
+          <select aria-label="Rekening" v-model="rForm.accountId"><option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option></select>
         </div>
         <div class="form-field"><label>Frekuensi</label>
-          <select v-model="rForm.frequency">
+          <select aria-label="Frekuensi" v-model="rForm.frequency">
             <option v-for="(label, key) in frequencyLabels" :key="key" :value="key">{{ label }}</option>
           </select>
         </div>
-        <div class="form-field"><label>Mulai tanggal</label><input type="date" v-model="rForm.start_date" /></div>
+        <div class="form-field"><label>Mulai tanggal</label><input aria-label="Mulai tanggal" type="date" v-model="rForm.start_date" /></div>
         <div v-if="error" class="error-msg">{{ error }}</div>
         <div class="modal-footer">
           <button class="btn-cancel" @click="showRecurringForm = false">Batal</button>

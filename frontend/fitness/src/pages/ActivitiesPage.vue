@@ -67,7 +67,7 @@ function select(value: string) {
         empty-text="Belum ada aktivitas. Jalankan sinkron Garmin dulu."
         @retry="list.load"
       >
-        <div class="table-wrap">
+        <div class="table-wrap" tabindex="0">
           <table>
             <thead>
               <tr><th>Tanggal</th><th>Aktivitas</th><th>Jarak</th><th>Durasi</th><th>Pace</th><th>HR</th><th>Kalori</th></tr>

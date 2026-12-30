@@ -9,8 +9,9 @@ const props = withDefaults(
     unit?: string;
     target?: number | null;
     zeroBased?: boolean;
+    label?: string;
   }>(),
-  { kind: 'line', unit: '', target: null, zeroBased: false },
+  { kind: 'line', unit: '', target: null, zeroBased: false, label: 'Grafik tren' },
 );
 
 const width = 600;
@@ -68,7 +69,7 @@ const labelIndexes = computed(() => {
 </script>
 
 <template>
-  <svg :viewBox="`0 0 ${width} ${height}`" class="chart" role="img">
+  <svg :viewBox="`0 0 ${width} ${height}`" class="chart" role="img" :aria-label="label">
     <g v-for="tick in ticks" :key="tick">
       <line :x1="pad.left" :x2="width - pad.right" :y1="y(tick)" :y2="y(tick)" class="grid" />
       <text :x="pad.left - 8" :y="y(tick) + 4" text-anchor="end" class="axis">{{ formatNumber(tick) }}</text>

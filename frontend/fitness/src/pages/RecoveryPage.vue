@@ -21,7 +21,8 @@ const sleepPoints = computed(() =>
   days.value.map((d) => ({ label: formatShort(d.date), value: d.row?.sleep_min != null ? Math.round((d.row.sleep_min / 60) * 10) / 10 : null })),
 );
 const rhrPoints = computed(() => days.value.map((d) => ({ label: formatShort(d.date), value: d.row?.rhr ?? null })));
-const hasData = computed(() => !!data.value?.recovery.length);
+const hasSleep = computed(() => sleepPoints.value.some((p) => p.value != null));
+const hasRhr = computed(() => rhrPoints.value.some((p) => p.value != null));
 const recentRows = computed(() => [...days.value].reverse().filter((d) => d.row));
 const notes = computed(() => data.value?.conditions.filter((c) => c.alcohol || c.sick || c.injured || c.note) ?? []);
 
@@ -74,7 +75,7 @@ async function saveManual() {
             <h2 class="m-0">Tidur (jam)</h2>
             <span class="muted">rata-rata <strong>{{ formatMinutes(sleepAvg == null ? null : Math.round(sleepAvg)) }}</strong></span>
           </div>
-          <TrendChart v-if="hasData" :points="sleepPoints" unit="jam" />
+          <TrendChart v-if="hasSleep" :points="sleepPoints" unit="jam" label="Grafik tidur 30 hari" />
           <p v-else class="state">Belum ada data tidur.</p>
         </div>
         <div class="card">
@@ -82,7 +83,7 @@ async function saveManual() {
             <h2 class="m-0">RHR (bpm)</h2>
             <span class="muted">rata-rata <strong>{{ formatNumber(rhrAvg, 0) }} bpm</strong></span>
           </div>
-          <TrendChart v-if="hasData" :points="rhrPoints" unit="bpm" />
+          <TrendChart v-if="hasRhr" :points="rhrPoints" unit="bpm" label="Grafik RHR 30 hari" />
           <p v-else class="state">Belum ada data RHR.</p>
         </div>
       </div>
@@ -91,7 +92,7 @@ async function saveManual() {
         <div class="block">
           <h3>Per hari</h3>
           <p v-if="!recentRows.length" class="state">Belum ada data.</p>
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap" tabindex="0">
             <table>
               <thead>
                 <tr><th>Tanggal</th><th>HRV</th><th>Tidur</th><th>Deep / REM / Awake</th><th>Skor</th><th>Resp.</th><th>RHR</th><th>Readiness</th></tr>
