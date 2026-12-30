@@ -26,7 +26,14 @@ export const useAuthStore = defineStore('auth', () => {
   // ─── Actions ────────────────────────────────────────────────────
 
   // Initialize: cek session yang sudah ada di localStorage
-  async function initialize() {
+  let starting: Promise<void> | null = null
+
+  function initialize() {
+    starting ??= restoreSession()
+    return starting
+  }
+
+  async function restoreSession() {
     loading.value = true
     try {
       const { data, error: sessionError } = await supabase.auth.getSession()

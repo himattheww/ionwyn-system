@@ -53,9 +53,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
 
-  if (!authStore.user && !authStore.loading) {
-    await authStore.initialize()
-  }
+  await authStore.initialize()
 
   const isLoggedIn = authStore.isLoggedIn
 
