@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { findAmount, parseBest, parseCommand, wordsToDigits, type VoiceContext } from './voice.ts'
+import { agendaText, findAmount, parseBest, parseCommand, wordsToDigits, type VoiceContext } from './voice.ts'
 
 const ctx: VoiceContext = {
   today: '2026-11-19',
   now: '08:05',
   pos: ['Kos', 'AI subscription', 'Cicilan Garmin', 'Makan', 'Transportasi', 'Kebutuhan pribadi', 'Buffer dadakan'],
-  accounts: ['Utama', 'AI', 'Tabungan']
+  accounts: ['Utama', 'AI', 'Tabungan'],
+  foods: [{ name: 'Dada ayam', kcal: 250, protein_g: 45.5 }]
 }
 
 const body = (text: string) => {
   const result = parseCommand(text, ctx)
   if (typeof result === 'string') throw new Error(result)
+  if (result.kind === 'agenda') throw new Error('agenda')
   return result.body
 }
 
@@ -91,8 +93,64 @@ describe('parseCommand', () => {
     expect(body('jadwal belajar sabtu jam 9')).toMatchObject({ title: 'Belajar', date: '2026-11-21', startTime: '09:00', module: 'belajar' })
   })
 
+  it.each(['tambahkan', 'tambahin', 'tolong tambah', 'bikin', 'buatkan', 'masukkan', 'saya mau tambah'])('adds a schedule with "%s"', verb => {
+    expect(body(`${verb} jadwal lari besok jam 6 pagi`)).toMatchObject({ title: 'Lari', date: '2026-11-20', startTime: '06:00' })
+  })
+
+  it.each([
+    ['jadwal hari ini apa', '2026-11-19'],
+    ['jadwalku hari ini', '2026-11-19'],
+    ['hari ini ada jadwal apa aja', '2026-11-19'],
+    ['jadwal besok', '2026-11-20'],
+    ['cek jadwal sabtu', '2026-11-21']
+  ])('reads the agenda question "%s"', (text, date) => {
+    expect(parseCommand(text, ctx)).toEqual({ kind: 'agenda', date })
+  })
+
+  it.each(['tambah jadwal', 'tambahkan jadwal besok', 'jadwal'])('asks for the title of "%s"', text => {
+    expect(parseCommand(text, ctx)).toMatch(/Judul jadwalnya apa/)
+  })
+
+  it('reads food with calories and protein', () => {
+    const food = { date: '2026-11-19', name: 'Nasi goreng', kcal: 500, protein_g: 20 }
+    expect(body('makan nasi goreng 500 kalori 20 gram protein')).toEqual(food)
+    expect(body('makan siang nasi goreng 500 kalori protein 20 gram')).toEqual(food)
+    expect(body('catat makanan nasi goreng lima ratus kalori dengan protein dua puluh gram')).toEqual(food)
+    expect(body('kemarin makan bakso 1.200 kkal')).toMatchObject({ date: '2026-11-18', name: 'Bakso', kcal: 1200, protein_g: 0 })
+    expect(body('makan dada ayam')).toMatchObject({ name: 'Dada ayam', kcal: 250, protein_g: 45.5 })
+    expect(body('makan nasi goreng 500')).toMatchObject({ name: 'Nasi goreng', kcal: 500 })
+    expect(parseCommand('makan nasi goreng', ctx)).toMatch(/Berapa kalori nasi goreng/)
+    expect(parseCommand('makan 500 kalori', ctx)).toMatch(/Makanannya apa/)
+  })
+
+  it('keeps meals with a price in finance', () => {
+    for (const text of ['makan nasi goreng 25 ribu', 'makan nasi goreng 25rb', 'makan bakso Rp20.000', 'makan nasi goreng 25000', 'makan nasi goreng 25.000']) {
+      expect(parseCommand(text, ctx), text).toMatchObject({ kind: 'finance', body: { pos: 'Makan' } })
+    }
+  })
+
+  it('reads body weight', () => {
+    expect(parseCommand('berat badan 71,5', ctx)).toEqual({ kind: 'weight', summary: 'Berat badan 71,5 kg hari ini', date: '2026-11-19', body: { kg: 71.5 } })
+    expect(body('berat badanku hari ini tujuh puluh satu koma lima kilo')).toEqual({ kg: 71.5 })
+    expect(body('catat berat 70 kg')).toEqual({ kg: 70 })
+    expect(parseCommand('berat badan 7', ctx)).toMatch(/Berapa berat/)
+  })
+
   it('explains what it does not understand', () => {
     expect(parseCommand('halo apa kabar', ctx)).toMatch(/Belum paham/)
+  })
+})
+
+describe('agendaText', () => {
+  it('lists active items by time', () => {
+    const items = [
+      { title: 'Belajar', startTime: null, status: 'terencana' },
+      { title: 'Meeting', startTime: '10:00', status: 'terencana' },
+      { title: 'Lari', startTime: '06:00', status: 'selesai' },
+      { title: 'Gym', startTime: '07:00', status: 'dilewati' }
+    ]
+    expect(agendaText('2026-11-19', '2026-11-19', items)).toBe('Hari ini ada 3 jadwal: jam 06:00 Lari, sudah selesai; jam 10:00 Meeting; Belajar tanpa jam.')
+    expect(agendaText('2026-11-20', '2026-11-19', [])).toBe('Besok tidak ada jadwal.')
   })
 })
 

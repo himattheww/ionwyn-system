@@ -1,16 +1,22 @@
 import express, { Router } from 'express'
 import { db } from './db.ts'
+import { scheduleStore } from './schedule.ts'
 
 type FinanceBody = { type: 'expense' | 'income' | 'transfer'; amount: number; pos?: string; category?: string; account?: string; to?: string; unplanned?: boolean; note: string }
 type TimesheetBody = { action: 'entry'; date: string; type: 'masuk' | 'keluar' | 'kegiatan' | 'absen'; time?: number; text?: string; kind?: 'sakit' | 'izin' | 'cuti' }
+type FoodBody = { date: string; name: string; kcal: number; protein_g: number }
 type ScheduleBody = { title: string; date: string; startTime?: string; durationMin: number; kind: 'fixed' | 'flexible'; module: string }
 
 export type VoiceAction =
   | { kind: 'finance'; summary: string; body: FinanceBody }
   | { kind: 'timesheet'; summary: string; body: TimesheetBody }
   | { kind: 'schedule'; summary: string; body: ScheduleBody }
+  | { kind: 'food'; summary: string; body: FoodBody }
+  | { kind: 'weight'; summary: string; date: string; body: { kg: number } }
+  | { kind: 'agenda'; date: string }
 
-export type VoiceContext = { today: string; now: string; pos: string[]; accounts: string[] }
+export type KnownFood = { name: string; kcal: number; protein_g: number }
+export type VoiceContext = { today: string; now: string; pos: string[]; accounts: string[]; foods: KnownFood[] }
 
 const aliases: Record<string, string[]> = {
   makan: ['makan', 'minum', 'kopi', 'jajan', 'sarapan', 'makan siang', 'makan malam', 'snack', 'gofood', 'grabfood', 'shopeefood', 'warteg', 'nasi', 'galon'],
@@ -87,7 +93,9 @@ export function normalize(raw: string) {
     .replace(/'/g, '')
     .replace(/[!?;"]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim())
+    .trim()
+    .replace(/^(?:(?:tolong|coba|mohon)\s+)+/, ''))
+    .replace(/(\d)\s+koma\s+(\d)/g, '$1,$2')
 }
 
 const wordAmounts: [RegExp, number][] = [
@@ -232,7 +240,7 @@ function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
     .replace(/(?<![\d.,])\d{1,2}[:.]\d{2}(?![\d.,])/g, ' ')
     .replace(/(?:tanggal|tgl)\s+\d{1,2}/g, ' ')
     .replace(new RegExp(`(^|\\s)(hari ini|nanti|besok|lusa|(hari\\s+)?(${days.join('|')}))(?=\\s|$)`, 'g'), ' ')
-    .replace(/^\s*(untuk|buat|:)\s+/, '')
+    .replace(/^\s*(?:(?:baru|saya|aku|untuk|buat|:)\s+)+/, '')
     .replace(/\s+/g, ' ')
     .trim()
   if (!title) return 'Judul jadwalnya apa? Contoh: jadwal lari besok jam 6 pagi.'
@@ -240,6 +248,85 @@ function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
   const name = title[0]!.toUpperCase() + title.slice(1)
   const body: ScheduleBody = { title: name, date, durationMin, kind: start == null ? 'flexible' : 'fixed', module: moduleOf(rest), ...(start == null ? {} : { startTime: hhmm(start) }) }
   return { kind: 'schedule', summary: `Jadwal "${name}" ${dayLabel(date, ctx.today)}${start == null ? '' : ` jam ${hhmm(start)}`} · ${durationMin} menit`, body }
+}
+
+const decimal = (digits: string) => Number(/^\d{1,3}(\.\d{3})+$/.test(digits) ? digits.replace(/\./g, '') : digits.replace(',', '.'))
+const shown = (n: number) => String(n).replace('.', ',')
+const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1)
+const pastDay = (text: string, today: string) => (has(text, 'kemarin') ? shiftDate(today, -1) : today)
+
+function weight(text: string, ctx: VoiceContext): VoiceAction | string {
+  const match = text.match(/(?<![\d.,])(\d{2,3}(?:[.,]\d{1,2})?)(\s+setengah)?(?![\d.,])/)
+  const kg = match ? decimal(match[1]!) + (match[2] ? 0.5 : 0) : 0
+  if (kg < 30 || kg > 300) return 'Berapa berat badannya? Contoh: berat badan 71,5.'
+  const date = pastDay(text, ctx.today)
+  return { kind: 'weight', summary: `Berat badan ${shown(kg)} kg ${dayLabel(date, ctx.today)}`, date, body: { kg } }
+}
+
+const mealStart = /^(?:(?:catat|tambah|masuk|log|isi)(?:kan|in|an)?\s+)?(?:tadi\s+)?(?:makanan|makan|sarapan|minuman|minum|ngemil|cemilan)\b/
+const kcalPattern = /(\d+(?:[.,]\d+)*)\s*(?:kilo\s*)?(?:kalori|kkal|kcal|kal|cal)\b|(?:kalori(?:nya)?|kkal|kcal)\s+(\d+(?:[.,]\d+)*)/
+const proteinPattern = /(\d+(?:[.,]\d+)?)\s*(?:gram|gr|g)?\s*protein(?:nya)?\b|protein(?:nya)?\s+(\d+(?:[.,]\d+)?)\s*(?:gram|gr|g)?(?![a-z])/
+
+function food(text: string, ctx: VoiceContext): VoiceAction | string | null {
+  const meal = mealStart.test(text)
+  const spoken = text.match(kcalPattern)
+  if (!spoken && (!meal || /\b(ribu|rb|juta|jt|rp)\b|\d\s*(rb|k|jt)\b|\brp/.test(text))) return null
+  let rest = spoken ? text.replace(spoken[0], ' ') : text
+  const protein = rest.match(proteinPattern)
+  if (protein) rest = rest.replace(protein[0], ' ')
+  let kcal = spoken ? Math.round(decimal((spoken[1] ?? spoken[2])!)) : null
+  const bare = kcal == null ? rest.match(/\s(\d{3,4})\s*$/) : null
+  if (bare && Number(bare[1]) < 5000) {
+    kcal = Number(bare[1])
+    rest = rest.slice(0, bare.index)
+  }
+  const name = rest
+    .replace(/^(?:(?:catat|tambah|masuk|log|isi)(?:kan|in|an)?\s+)/, ' ')
+    .replace(/(^|\s)(tadi|barusan|hari ini|kemarin)(?=\s|$)/g, ' ')
+    .trim()
+    .replace(/^(?:makanan|makan|sarapan|minuman|minum|ngemil|cemilan)\b(?:\s+(?:pagi|siang|sore|malam)(?=\s|$))?/, ' ')
+    .replace(/[,.:]+(?=\s|$)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/(?:\s+|^)(?:dan|dengan|sama|isinya|total|totalnya|sekitar|kira-kira)$/, '')
+    .slice(0, 100)
+  if (!/[a-z]/.test(name)) return spoken ? 'Makanannya apa? Contoh: makan nasi goreng 500 kalori 20 gram protein.' : null
+  if (bare == null && !spoken && findAmount(text)) return null
+  const known = ctx.foods.find(f => f.name.toLowerCase() === name)
+  if (kcal == null && !known) return `Berapa kalori ${name}? Contoh: makan ${name} 500 kalori 20 gram protein.`
+  const total = kcal ?? known!.kcal
+  if (total > 5000) return 'Kalorinya terlalu besar, maksimal 5000 sekali catat.'
+  const grams = protein ? decimal((protein[1] ?? protein[2])!) : known && known.kcal === total ? known.protein_g : 0
+  const date = pastDay(text, ctx.today)
+  const title = known?.name ?? capital(name)
+  return {
+    kind: 'food',
+    summary: [`Makanan ${title}`, `${total} kalori`, `protein ${shown(grams)} gram`, date === ctx.today ? '' : 'kemarin'].filter(Boolean).join(' · '),
+    body: { date, name: title, kcal: total, protein_g: grams }
+  }
+}
+
+const planVerbs = '(?:(?:saya|aku|mau|ingin|pengen)\\s+)*(?:(?:menambah|tambah|buat|bikin|masuk|catat|atur|pasang|set)(?:kan|in|an)?\\s+)?'
+const planPattern = new RegExp(`^${planVerbs}(?:jadwal(?:kan|in)?|ingat(?:kan|in)|ingetin|reminder|pengingat|agenda)(?=[\\s:,]|$)\\s*(.*)$`)
+
+function asksAgenda(text: string) {
+  if (!/\b(jadwal|agenda)(ku|nya)?\b/.test(text)) return false
+  const rest = text
+    .replace(/\b(jadwal|agenda)(ku|nya)?\b/g, ' ')
+    .replace(/(?:tanggal|tgl)\s+\d{1,2}/g, ' ')
+    .replace(new RegExp(`\\b(hari ini|hari|besok|lusa|kemarin|${days.join('|')})\\b`, 'g'), ' ')
+    .replace(/\b(apa|saja|aja|ada|berapa|saya|aku|gue|untuk|buat|di|yang|dong|ya|lihat|cek|bacakan|bacain|sebutkan|sebutin|kasih tahu|kasih tau)\b/g, ' ')
+    .replace(/[\s,.]+/g, '')
+  return rest === '' && !/^(jadwal|agenda)$/.test(text)
+}
+
+export function agendaText(date: string, today: string, items: { title: string; startTime: string | null; status: string }[]) {
+  const day = capital(dayLabel(date, today))
+  const list = items
+    .filter(i => i.status !== 'digeser' && i.status !== 'dilewati')
+    .sort((a, b) => (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))
+    .map(i => `${i.startTime ? `jam ${i.startTime.slice(0, 5)} ` : ''}${i.title}${i.startTime ? '' : ' tanpa jam'}${i.status === 'selesai' ? ', sudah selesai' : ''}`)
+  return list.length ? `${day} ada ${list.length} jadwal: ${list.join('; ')}.` : `${day} tidak ada jadwal.`
 }
 
 export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | string {
@@ -254,8 +341,15 @@ export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | stri
     return { kind: 'timesheet', summary: `Kegiatan hari ini: ${value}`, body: { action: 'entry', date: ctx.today, type: 'kegiatan', text: value } }
   }
 
-  const plan = text.match(/^(?:tambah\s+|buat\s+)?(?:jadwal(?:kan)?|ingatkan|ingetin|reminder|agenda)\b\s*(.*)$/)
+  if (asksAgenda(text)) return { kind: 'agenda', date: findDate(text, ctx.today) }
+
+  const plan = text.match(planPattern)
   if (plan) return schedule(plan[1]!, ctx)
+
+  if (/^(?:(?:catat|isi|update|masuk)(?:kan|in|an)?\s+)?(?:berat(?:\s+badan)?|bb|timbangan)(?:ku|nya)?\b/.test(text)) return weight(text, ctx)
+
+  const eaten = food(text, ctx)
+  if (eaten) return eaten
 
   const money = findAmount(text)
   if (money) return finance(text, raw, money.amount, ctx)
@@ -276,7 +370,7 @@ export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | stri
     return { kind: 'timesheet', summary: `Absen ${type} ${dayLabel(date, ctx.today)} jam ${hhmm(time)}`, body: { action: 'entry', date, type, time } }
   }
 
-  return 'Belum paham. Contoh: "makan 25 ribu", "transfer 1 juta ke Tabungan", "absen masuk jam 8", "kegiatan meeting klien", "jadwal lari besok jam 6 pagi".'
+  return 'Belum paham. Contoh: "makan 25 ribu", "makan nasi goreng 500 kalori", "berat badan 71,5", "jadwal hari ini apa", "transfer 1 juta ke Tabungan", "absen masuk jam 8", "kegiatan meeting klien", "jadwal lari besok jam 6 pagi".'
 }
 
 export function parseBest(texts: string[], ctx: VoiceContext) {
@@ -289,7 +383,17 @@ export function parseBest(texts: string[], ctx: VoiceContext) {
   return first ?? 'Perintahnya kosong.'
 }
 
-const keywords = ['ribu', 'juta', 'rupiah', 'transfer', 'nabung', 'gaji', 'pemasukan', 'dadakan', 'absen', 'masuk', 'pulang', 'kegiatan', 'jadwal', 'ingatkan', 'besok', 'lusa', 'jam', 'setengah', 'sakit', 'izin', 'cuti']
+const keywords = ['ribu', 'juta', 'rupiah', 'transfer', 'nabung', 'gaji', 'pemasukan', 'dadakan', 'absen', 'masuk', 'pulang', 'kegiatan', 'jadwal', 'ingatkan', 'besok', 'lusa', 'jam', 'setengah', 'sakit', 'izin', 'cuti', 'kalori', 'protein', 'gram', 'berat badan', 'tambahkan jadwal']
+
+const json = 'application/json'
+
+function route(action: Exclude<VoiceAction, { kind: 'agenda' }>) {
+  if (action.kind === 'finance') return { method: 'POST', path: '/hub/api/quick/expense', type: json }
+  if (action.kind === 'schedule') return { method: 'POST', path: '/hub/api/schedule', type: json }
+  if (action.kind === 'food') return { method: 'POST', path: '/fit/api/foods', type: json }
+  if (action.kind === 'weight') return { method: 'PUT', path: `/fit/api/weights/${action.date}`, type: json }
+  return { method: 'POST', path: '/timesheet/api', type: 'text/plain;charset=utf-8' }
+}
 
 const jakarta = () => new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' })
 
@@ -298,16 +402,17 @@ export function voiceRoutes() {
   const lists = async () => {
     const owner = process.env.OWNER_USER_ID
     if (!owner || !process.env.DATABASE_URL) throw Object.assign(new Error('OWNER_USER_ID atau DATABASE_URL belum diisi.'), { status: 500 })
-    const [accounts, items] = await Promise.all([
+    const [accounts, items, foods] = await Promise.all([
       db()<{ name: string }[]>`select name from public.accounts where user_id = ${owner} and not archived order by sort, created_at`,
-      db()<{ name: string }[]>`select name from public.budget_items where user_id = ${owner} and not archived and kind <> 'tabungan' order by sort`
+      db()<{ name: string }[]>`select name from public.budget_items where user_id = ${owner} and not archived and kind <> 'tabungan' order by sort`,
+      db()<KnownFood[]>`select distinct on (lower(name)) name, kcal, protein_g from public.fit_foods order by lower(name), created_at desc`
     ])
-    return { accounts: accounts.map(a => a.name), pos: items.map(i => i.name) }
+    return { accounts: accounts.map(a => a.name), pos: items.map(i => i.name), foods: [...foods] }
   }
 
   router.get('/hub/api/voice/hints', async (_req, res) => {
-    const { accounts, pos } = await lists()
-    res.json({ hints: [...new Set([...pos, ...accounts, ...keywords])] })
+    const { accounts, pos, foods } = await lists()
+    res.json({ hints: [...new Set([...pos, ...accounts, ...keywords, ...foods.slice(0, 50).map(f => f.name)])] })
   })
 
   router.post('/hub/api/voice/parse', express.json(), async (req, res) => {
@@ -317,9 +422,13 @@ export function voiceRoutes() {
       return res.status(400).json({ error: 'Isi perintah, maksimal 300 karakter.' })
     }
     const now = jakarta()
-    const result = parseBest([...new Set([text, ...alternatives])], { today: now.slice(0, 10), now: now.slice(11, 16), ...(await lists()) })
+    const today = now.slice(0, 10)
+    const result = parseBest([...new Set([text, ...alternatives])], { today, now: now.slice(11, 16), ...(await lists()) })
     if (typeof result === 'string') return res.status(422).json({ error: result })
-    res.json(result)
+    const { action, heard } = result
+    if (action.kind !== 'agenda') return res.json({ action: { ...action, send: route(action) }, heard })
+    const items = await (await scheduleStore()).itemsBetween(action.date, action.date)
+    res.json({ action: { kind: 'answer', summary: agendaText(action.date, today, items) }, heard })
   })
   return router
 }

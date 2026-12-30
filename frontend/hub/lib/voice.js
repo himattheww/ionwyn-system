@@ -5,10 +5,10 @@ const blockedBrowser = /\bOPR\/|\bOPT\//.test(navigator.userAgent) || 'brave' in
 const unsupported = 'Browser ini tidak mendukung pengenal suara. Pakai Chrome atau Edge, atau ketik perintahnya.'
 
 export const canListen = native || (Boolean(Recognition) && !blockedBrowser)
-export const examples = 'makan 25 ribu · transfer 1 juta ke Tabungan · absen masuk jam 8 · kegiatan meeting klien · jadwal lari besok jam 6 pagi'
+export const examples = 'makan 25 ribu · makan nasi goreng 500 kalori 20 gram protein · berat badan 71,5 · jadwal hari ini apa · transfer 1 juta ke Tabungan · absen masuk jam 8 · kegiatan meeting klien · jadwal lari besok jam 6 pagi'
 
-export async function send(url, type, body) {
-  const response = await fetch(url, { method: 'POST', headers: { 'content-type': type }, body: JSON.stringify(body) })
+export async function send(url, type, body, method = 'POST') {
+  const response = await fetch(url, { method, headers: { 'content-type': type }, body: JSON.stringify(body) })
   const reply = await response.json().catch(() => ({}))
   if (!response.ok || reply.error) throw new Error(reply.error ?? 'Gagal menyimpan.')
   return reply
@@ -104,14 +104,9 @@ export async function understand(text, alternatives = []) {
   return send('/hub/api/voice/parse', 'application/json', { text, alternatives: alternatives.filter(alt => alt && alt !== text).slice(0, 5) })
 }
 
-const runners = {
-  finance: body => send('/hub/api/quick/expense', 'application/json', body),
-  schedule: body => send('/hub/api/schedule', 'application/json', body),
-  timesheet: body => send('/timesheet/api', 'text/plain;charset=utf-8', body)
-}
-
 export async function runAction(action) {
-  const reply = await runners[action.kind](action.body)
+  const { method, path, type } = action.send
+  const reply = await send(path, type, action.body, method)
   return action.kind === 'timesheet' && reply.message ? reply.message : `Tersimpan: ${action.summary}.`
 }
 
@@ -178,8 +173,9 @@ export function voiceController({ input, mic, status, confirm, summary, save, ca
     say('Memahami…')
     try {
       const reply = await understand(text, alternatives)
-      pending = reply.action
       if (reply.heard && reply.heard !== input.value) input.value = reply.heard
+      if (reply.action.kind === 'answer') return say(reply.action.summary, true)
+      pending = reply.action
       say('')
       summary.textContent = pending.summary
       confirm.hidden = false
