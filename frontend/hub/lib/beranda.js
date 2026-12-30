@@ -1,7 +1,7 @@
 import { clock, dateTime, escapeHtml as esc, hhmm, hours, longDate, rupiah, shortWeekday, sleep, timeNow } from './format.js'
 import { countUp, stagger } from './motion.js'
 import { examples, voiceController } from './voice.js'
-import { canWake, nativeWake, wakeWord } from './wake.js'
+import { canPickVoice, canWake, loadVoices, nativeWake, saveVoice, wakeWord } from './wake.js'
 
 const $ = id => document.getElementById(id)
 const statusTag = { selesai: 'tag-ok', dilewati: 'tag-warn', terencana: '' }
@@ -289,6 +289,37 @@ if (canWake && savedWake()) {
   wakeToggle.checked = true
   wake.start()
 }
+
+const tone = $('voice-tone')
+const toneStatus = $('tone-status')
+const toneInputs = { voice: $('tone-voice'), pitch: $('tone-pitch'), rate: $('tone-rate') }
+
+async function openTone() {
+  if (!tone.open) return
+  voice.stop()
+  try {
+    const { voices, voice: current, pitch, rate } = await loadVoices()
+    const options = voices.map((item, index) => new Option(`Suara ${index + 1}${item.online ? ' (online)' : ''}`, item.name))
+    toneInputs.voice.replaceChildren(new Option('Bawaan HP', ''), ...options)
+    toneInputs.voice.value = voices.some(item => item.name === current) ? current : ''
+    toneInputs.pitch.value = pitch
+    toneInputs.rate.value = rate
+    toneStatus.textContent = voices.length ? '' : 'Suara Bahasa Indonesia belum terpasang. Pasang lewat pengaturan Text-to-speech Google di HP.'
+  } catch (failure) {
+    toneStatus.textContent = failure?.message ?? 'Daftar suara gagal dibaca.'
+  }
+}
+
+function applyTone() {
+  saveVoice({ voice: toneInputs.voice.value, pitch: Number(toneInputs.pitch.value), rate: Number(toneInputs.rate.value) })
+    .then(() => (toneStatus.textContent = 'Tersimpan. Ini contoh suaranya.'))
+    .catch(failure => (toneStatus.textContent = failure?.message ?? 'Suara gagal disimpan.'))
+}
+
+tone.hidden = !canPickVoice
+tone.addEventListener('toggle', openTone)
+for (const input of Object.values(toneInputs)) input.addEventListener('change', applyTone)
+$('tone-try').addEventListener('click', applyTone)
 
 if (new URLSearchParams(location.search).has('suara')) {
   history.replaceState(null, '', location.pathname)

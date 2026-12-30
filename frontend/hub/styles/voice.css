@@ -159,6 +159,33 @@ main.page {
   color: var(--ink-3);
 }
 
+.voice-tone:not([hidden]) {
+  display: block;
+  border-top: var(--hair) solid var(--rule);
+}
+
+.voice-tone summary {
+  padding: var(--space-3) 0;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-tone > :not(summary) {
+  margin-bottom: var(--space-4);
+}
+
+.voice-tone input[type='range'] {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--accent);
+}
+
+.voice-sheet {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
 .voice-manual {
   justify-self: start;
   font-weight: 600;

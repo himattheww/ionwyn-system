@@ -2,7 +2,11 @@ const capacitor = window.parent.Capacitor ?? window.Capacitor
 export const nativeWake = capacitor?.PluginHeaders?.some(plugin => plugin.name === 'Wake') ?? false
 export const canWake = nativeWake || Boolean(navigator.mediaDevices?.getUserMedia && window.Worker && window.WebAssembly && window.AudioContext)
 
-const callNative = method => capacitor.nativePromise('Wake', method, {})
+const callNative = (method, options = {}) => capacitor.nativePromise('Wake', method, options)
+
+export const canPickVoice = capacitor?.PluginHeaders?.some(plugin => plugin.name === 'Wake' && plugin.methods.some(method => method.name === 'voices')) ?? false
+export const loadVoices = () => callNative('voices')
+export const saveVoice = settings => callNative('setVoice', settings)
 
 function nativeWakeWord({ onState }) {
   let enabled = false
