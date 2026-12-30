@@ -31,6 +31,7 @@ export function History({ items, logs, today, onAddLog }: Props) {
   const [unit, setUnit] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const summary = useMemo(() => summarize(items, addDays(today, -(days - 1)), today, today), [items, today, days])
   const shown = useMemo(
@@ -43,6 +44,8 @@ export function History({ items, logs, today, onAddLog }: Props) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       const log = createLog(
         { module, type, value: value === '' ? null : Number(value), unit, note },
@@ -57,6 +60,8 @@ export function History({ items, logs, today, onAddLog }: Props) {
       setError(null)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'gagal mencatat')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -135,7 +140,7 @@ export function History({ items, logs, today, onAddLog }: Props) {
           <input value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         {error && <p className="error">{error}</p>}
-        <button type="submit" className="primary">
+        <button type="submit" className="primary" disabled={saving}>
           Catat
         </button>
       </form>

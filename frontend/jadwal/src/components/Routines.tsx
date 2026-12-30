@@ -23,9 +23,12 @@ export function Routines({ templates, onSave, onDelete }: Props) {
   const [module, setModule] = useState<Module>('umum')
   const [activityType, setActivityType] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       const template = createTemplate(
         {
@@ -46,6 +49,8 @@ export function Routines({ templates, onSave, onDelete }: Props) {
       setError(null)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'gagal menyimpan')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -158,7 +163,7 @@ export function Routines({ templates, onSave, onDelete }: Props) {
           </label>
         </div>
         {error && <p className="error">{error}</p>}
-        <button type="submit" className="primary">
+        <button type="submit" className="primary" disabled={saving}>
           Simpan rutinitas
         </button>
       </form>

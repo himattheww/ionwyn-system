@@ -20,9 +20,12 @@ export function AddItem({ date, onAdd, onClose }: Props) {
   const [module, setModule] = useState<Module>('umum')
   const [activityType, setActivityType] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
+    if (saving) return
+    setSaving(true)
     try {
       const item = createItem(
         {
@@ -41,6 +44,7 @@ export function AddItem({ date, onAdd, onClose }: Props) {
       onClose()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'gagal menyimpan')
+      setSaving(false)
     }
   }
 
@@ -83,6 +87,7 @@ export function AddItem({ date, onAdd, onClose }: Props) {
             <input
               type="number"
               min={5}
+              max={1440}
               step={5}
               value={durationMin}
               onChange={(e) => setDurationMin(Number(e.target.value))}
@@ -98,7 +103,7 @@ export function AddItem({ date, onAdd, onClose }: Props) {
           <button type="button" onClick={onClose}>
             Batal
           </button>
-          <button type="submit" className="primary">
+          <button type="submit" className="primary" disabled={saving}>
             Simpan
           </button>
         </div>

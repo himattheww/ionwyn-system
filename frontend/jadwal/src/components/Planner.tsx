@@ -81,6 +81,7 @@ export function Planner({ onSignOut }: { onSignOut: () => void }) {
   const [adding, setAdding] = useState(false)
   const [shifting, setShifting] = useState<Item | null>(null)
   const notifying = useRef(false)
+  const bulkRunning = useRef(false)
 
   const load = useCallback(async () => {
     const anchor = date < today ? date : today
@@ -131,6 +132,13 @@ export function Planner({ onSignOut }: { onSignOut: () => void }) {
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'aksi gagal')
     }
+  }
+
+  const addOnce = async (task: () => Promise<void>) => {
+    if (bulkRunning.current) return
+    bulkRunning.current = true
+    await mutate(task)
+    bulkRunning.current = false
   }
 
   const draftFor = useCallback(
@@ -214,13 +222,13 @@ export function Planner({ onSignOut }: { onSignOut: () => void }) {
   const relative = relativeLabel(date, today)
 
   const addDrafts = (drafts: Item[]) =>
-    mutate(async () => {
+    addOnce(async () => {
       await store.saveItems(drafts)
       setNotice(`${drafts.length} item ditambahkan`)
     })
 
   const fillRoutines = (weeks: number) =>
-    mutate(async () => {
+    addOnce(async () => {
       const created = generateRange(templates, date, weeks, items, new Date(), newId, today)
       await store.saveItems(created)
       setNotice(
@@ -231,7 +239,7 @@ export function Planner({ onSignOut }: { onSignOut: () => void }) {
     })
 
   const copyLastWeek = () =>
-    mutate(async () => {
+    addOnce(async () => {
       const copied = copyWeek(items, addDays(weekStart(date), -7), date, new Date(), newId)
       await store.saveItems(copied)
       setNotice(
