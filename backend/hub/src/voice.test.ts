@@ -139,6 +139,33 @@ describe('parseCommand', () => {
     expect(body(text)).toMatchObject({ title: 'Kegiatan', date: '2026-11-27', startTime, durationMin, kind: 'fixed' })
   })
 
+  it.each([
+    'jam 1 sampai jam 3', 'jam 1 siang sampai jam 3', 'jam 13.00 sampai 15.00', 'pukul 13.00 - 15.00', '13.00-15.00', '13.00 sampai 15.00', 'jam 13:00 s.d. 15:00', 'jam 13 s/d 15',
+    'jam 1 sampai dengan jam 3', 'jam 13–15', 'dari jam 1 sampai jam 3', 'dari pukul 13.00 WIB sampai pukul 15.00 WIB', 'jam 1 ke jam 3', 'jam 1, sampai jam 3.', 'jam satu sampai jam tiga', 'jam 1 selama 2 jam'
+  ])('reads the span "%s"', span => {
+    for (const day of ['tanggal 2', '2 Januari 2027', 'tanggal 2/1', 'pada hari Sabtu tanggal 2']) {
+      expect(body(`tambahkan jadwal meeting ${day} ${span}`), day).toMatchObject({ title: 'Meeting', date: day === 'tanggal 2' || day.startsWith('pada') ? '2026-12-02' : '2027-01-02', startTime: '13:00', durationMin: 120 })
+    }
+  })
+
+  it.each([
+    'oke tambahkan jadwal meeting klien', 'terus tambahkan jadwal meeting klien', 'tambahkan meeting klien', 'tambahkan ke jadwal meeting klien', 'masukkan meeting klien ke jadwal', 'bikin meeting klien', 'buatkan agenda meeting klien'
+  ])('adds a schedule when it starts with "%s"', start => {
+    expect(body(`${start} tanggal 27 jam 10 sampai jam 12`)).toMatchObject({ title: 'Meeting klien', date: '2026-11-27', startTime: '10:00', durationMin: 120 })
+  })
+
+  it('asks for the part that was cut off', () => {
+    expect(parseCommand('tambahkan jadwal meeting tanggal 2 jam 1 sampai', ctx)).toBe('Sampai jam berapa?')
+    expect(parseCommand('tambahkan jadwal meeting tanggal 2 jam', ctx)).toBe('Jam berapa?')
+    expect(parseCommand('tambahkan jadwal meeting tanggal', ctx)).toBe('Tanggal berapa?')
+  })
+
+  it('keeps early hours when they are said', () => {
+    expect(body('jadwal sahur besok jam 3 pagi')).toMatchObject({ startTime: '03:00' })
+    expect(body('jadwal lari besok jam 5')).toMatchObject({ startTime: '05:00' })
+    expect(body('masuk jam 8')).toMatchObject({ type: 'masuk', time: 480 })
+  })
+
   it('reads dates with a month name', () => {
     expect(body('jadwal servis motor tanggal 2 januari jam 9 pagi')).toMatchObject({ title: 'Servis motor', date: '2027-01-02', startTime: '09:00' })
     expect(body('jadwal bayar kos tanggal 31')).toMatchObject({ date: '2026-12-31' })

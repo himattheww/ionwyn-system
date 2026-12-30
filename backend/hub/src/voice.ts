@@ -99,7 +99,7 @@ export function normalize(raw: string) {
     .replace(/[!?;"]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^(?:(?:tolong|coba|mohon)\s+)+/, ''))
+    .replace(/^(?:(?:tolong|coba|mohon|oke|ok|okay|baik|ya|iya|nah|terus|lalu|dan|sekarang|kalau begitu|kalau gitu|kalo gitu)[\s,.]+)+/, ''))
     .replace(/(\d)\s+koma\s+(\d)/g, '$1,$2')
 }
 
@@ -234,24 +234,45 @@ const moduleOf = (text: string) =>
   : /\b(bayar|tagihan|cicilan|nabung)\b/.test(text) ? 'keuangan'
   : 'umum'
 
-const rangePattern = /(?:jam|pukul)\s+((?:setengah\s+)?\d{1,2}(?:[.:]\d{2})?)(?:\s+(pagi|siang|sore|malam))?\s*(?:sampai|sampe|hingga|-)\s*(?:(?:jam|pukul)\s+)?((?:setengah\s+)?\d{1,2}(?:[.:]\d{2})?)(?:\s+(pagi|siang|sore|malam))?(?!\s*(?:menit|jam))/
+const period = '(?:\\s+(pagi|siang|sore|malam))?'
+const rangePattern = new RegExp(`(?:(?:jam|pukul)\\s+((?:setengah\\s+)?\\d{1,2}(?:[.:]\\d{2})?)|(?<![\\d.,])(\\d{1,2}[.:]\\d{2}))${period}\\s+(?:sampai|ke)\\s+(?:(?:jam|pukul)\\s+)?((?:setengah\\s+)?\\d{1,2}(?:[.:]\\d{2})?)${period}(?!\\s*(?:menit|jam|\\d))`)
+
+const tidySchedule = (text: string) => text
+  .replace(/[,;]|\.(?=\s|$)(?<!s\.d\.)/g, ' ')
+  .replace(/\b(wib|wita|wit)\b/g, ' ')
+  .replace(/(^|\s)(?:s\s*[./]\s*d\.?|sampai dengan|sampai ke|sampe|sampek|hingga)(?=\s|$)/g, ' sampai ')
+  .replace(/\s*[–—]\s*|(?<=\d)\s*-\s*(?=\d)|\s+-\s+/g, ' sampai ')
+  .replace(/(?<![\d/])(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?(?![\d/])/g, (whole, day, month) => (months[month - 1] ? `${day} ${months[month - 1]}` : whole))
+  .replace(new RegExp(`(\\d{1,2}\\s+(?:${months.join('|')}))\\s+20\\d{2}\\b`, 'g'), '$1')
+  .replace(/\s+/g, ' ')
+  .trim()
+
+function waking(text: string, spokenPeriod?: string) {
+  const time = findTime(`jam ${text} ${spokenPeriod ?? ''}`)
+  return time != null && !spokenPeriod && !/^\d{1,2}[.:]/.test(text) && time >= 30 && time < 300 ? time + 720 : time
+}
 
 function findRange(text: string) {
   const match = text.match(rangePattern)
   if (!match) return null
-  const [whole, from, fromPeriod, to, toPeriod] = match
-  const start = findTime(`jam ${from} ${fromPeriod ?? toPeriod ?? ''}`)
+  const [whole, spokenFrom, clockFrom, fromPeriod, to, toPeriod] = match
+  const start = waking((spokenFrom ?? clockFrom)!, fromPeriod ?? toPeriod)
   const end = findTime(`jam ${to} ${toPeriod ?? ''}`)
   if (start == null || end == null) return null
   const finish = end > start ? end : end + 720
   return finish > start && finish <= 1440 ? { whole, start, durationMin: finish - start } : null
 }
 
-function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
+function schedule(raw: string, ctx: VoiceContext): VoiceAction | string {
+  const rest = tidySchedule(raw)
+  if (/\bsampai(\s+(jam|pukul))?$/.test(rest)) return 'Sampai jam berapa?'
+  if (/\b(tanggal|tgl|pada)$/.test(rest)) return 'Tanggal berapa?'
   const date = findDate(rest, ctx.today, ctx.date)
-  const undated = rest.replace(datePattern, ' ')
+  const undated = rest.replace(datePattern, ' ').trim()
+  if (/(?<!\d\s*)\b(jam|pukul|dari|mulai)$/.test(undated)) return 'Jam berapa?'
   const range = findRange(undated)
-  const start = range ? range.start : findTime(undated)
+  const single = undated.match(/(?:jam|pukul)\s+((?:setengah\s+)?\d{1,2}(?:[.:]\d{2})?)(?:\s+(pagi|siang|sore|malam))?/)
+  const start = range ? range.start : single ? waking(single[1]!, single[2]) : findTime(undated)
   const timeless = undated
     .replace(range?.whole ?? '', ' ')
     .replace(timePattern, ' ')
@@ -262,14 +283,15 @@ function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
     .replace(/(?:selama\s+)?\d{1,3}\s*(menit|jam)\b/g, ' ')
     .replace(/(^|\s)(?:di\s+)?(?:tanggal|tgl|hari|jam)\s+(?:segitu|itu|tersebut)(?=\s|$)/g, ' ')
     .replace(new RegExp(`(^|\\s)(hari ini|nanti|besok|lusa|(hari\\s+)?(${days.join('|')}))(?=\\s|$)`, 'g'), ' ')
-    .replace(/^\s*(?:(?:baru|saya|aku|untuk|buat|:)\s+)+/, '')
     .replace(/\s+/g, ' ')
     .trim()
+    .replace(/^(?:(?:baru|saya|aku|untuk|buat|dari|pada|mulai|ke|di|sampai|:)(?:\s+|$))+/, '')
+    .replace(/(?:(?:^|\s+)(?:dari|pada|mulai|ke|di|sampai|untuk))+$/, '')
   if (!title) return 'Judul jadwalnya apa? Contoh: jadwal lari besok jam 6 pagi.'
   if (durationMin < 5 || durationMin > 1440) return 'Durasi jadwal harus 5 menit sampai 24 jam.'
   const name = title[0]!.toUpperCase() + title.slice(1)
   const body: ScheduleBody = { title: name, date, durationMin, kind: start == null ? 'flexible' : 'fixed', module: moduleOf(rest), ...(start == null ? {} : { startTime: hhmm(start) }) }
-  return { kind: 'schedule', summary: `Jadwal "${name}" ${dayLabel(date, ctx.today)}${start == null ? '' : ` jam ${hhmm(start)}`} · ${durationMin} menit`, body }
+  return { kind: 'schedule', summary: `Jadwal "${name}" ${dayLabel(date, ctx.today)}${start == null ? ' tanpa jam' : ` jam ${hhmm(start)}${range ? ` sampai ${hhmm(start + durationMin)}` : ''}`}${range ? '' : ` · ${durationMin} menit`}`, body }
 }
 
 const decimal = (digits: string) => Number(/^\d{1,3}(\.\d{3})+$/.test(digits) ? digits.replace(/\./g, '') : digits.replace(',', '.'))
@@ -330,6 +352,8 @@ function food(text: string, ctx: VoiceContext): VoiceAction | string | null {
 const planVerbs = '(?:(?:saya|aku|mau|ingin|pengen)\\s+)*(?:(?:menambah|tambah|buat|bikin|masuk|catat|atur|pasang|set)(?:kan|in|an)?\\s+)?'
 const planPattern = new RegExp(`^${planVerbs}(?:jadwal(?:kan|in)?|ingat(?:kan|in)|ingetin|reminder|pengingat|agenda)(?=[\\s:,]|$)\\s*(.*)$`)
 
+const looseVerb = /^(?:(?:saya|aku|mau|ingin|pengen)\s+)*(?:(?:menambah|tambah|buat|bikin)(?:kan|in|an)?|(?:masuk|pasang|atur)(?:kan|in|an))\s+/
+const dayWord = new RegExp(`\\b(hari ini|nanti|besok|lusa|${days.join('|')})\\b`)
 const freeWords = /\b(kosong|luang|senggang)(nya)?\b/
 const questionWords = /\b(apa|saja|aja|ada|berapa|saya|aku|gue|untuk|buat|di|yang|dong|ya|sih|lihat|cek|bacakan|bacain|sebutkan|sebutin|kasih tahu|kasih tau|kapan|mana|waktu|jam|hari|dan|atau|tidak|enggak|nggak|gak|penuh|terisi|sibuk|isinya|semua|semuanya|gimana|bagaimana|bisa|ke depan|depan|ini|itu)\b/g
 const spanWords = /\b(minggu ini|minggu depan|seminggu|mingguan|(?:7|1) (?:hari|minggu))\b/
@@ -423,6 +447,10 @@ export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | stri
 
   const money = findAmount(text)
   if (money) return finance(text, raw, money.amount, ctx)
+
+  if (looseVerb.test(text) && (datePattern.test(text) || dayWord.test(text) || findTime(text) != null)) {
+    return schedule(text.replace(looseVerb, ' ').replace(/\b(?:ke dalam|ke|di)\s+(?:jadwal|agenda)(?:ku|nya)?\b/, ' '), ctx)
+  }
 
   const leave = text.match(/\b(sakit|izin|ijin|cuti)\b/)
   if (leave) {
