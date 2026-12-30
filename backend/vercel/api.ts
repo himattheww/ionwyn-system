@@ -62,7 +62,6 @@ const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', 1)
 app.use(restorePath)
-app.use(syncAfterWrite)
 app.use(authRoutes())
 
 const baseUrl = process.env.HUB_APP_BASE
@@ -70,7 +69,7 @@ const internalSecret = process.env.INTERNAL_SECRET
 if (baseUrl && internalSecret) {
   const { router, bearer } = mcpAuth({ baseUrl: new URL(baseUrl), secret: internalSecret, isOwner })
   app.use(router)
-  app.post('/mcp', bearer, express.json({ limit: '1mb' }), handleMcp)
+  app.post('/mcp', bearer, express.json({ limit: '1mb' }), syncAfterWrite, handleMcp)
   app.all('/mcp', (_req, res) => res.status(405).set('Allow', 'POST').json({ error: 'Gunakan POST.' }))
 }
 
@@ -79,6 +78,7 @@ app.use('/fit/api/strava', stravaWebhook(fitDatabase, () => fitDatabase.run(`sel
 const leveling = levelingApp(levelingDb(databaseUrl), { ...readEnv(), RULES_JSON: JSON.stringify(rules) })
 
 app.use(requireOwner)
+app.use(syncAfterWrite)
 app.post('/hub/api/sync', async (_req, res) => {
   await runIntegrations()
   await leveling.leveling.recalculateOnce()
@@ -93,7 +93,7 @@ app.use((_req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan.'
 app.use(async (error: Error & { status?: number }, req: Request, res: Response, _next: NextFunction) => {
   if (error.status && error.status < 500) return res.status(error.status).json({ error: error.message })
   console.error(`${req.method} ${req.path}:`, error)
-  await alert(`api:${req.method} ${req.path}`, `Error di ${req.method} ${req.path}: ${error.message}`)
+  await alert(`api:${req.method} ${req.path.split('/').slice(0, 4).join('/')}`, `Error di ${req.method} ${req.path}: ${error.message}`)
   if (!res.headersSent) res.status(500).json({ error: 'Terjadi kesalahan di server.' })
 })
 
