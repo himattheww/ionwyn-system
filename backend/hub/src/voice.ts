@@ -1,4 +1,5 @@
 import express, { Router } from 'express'
+import { freeGaps, isDate, type Item, type PlannerSettings } from '../../jadwal/core/src/index.ts'
 import { db } from './db.ts'
 import { scheduleStore } from './schedule.ts'
 
@@ -13,10 +14,10 @@ export type VoiceAction =
   | { kind: 'schedule'; summary: string; body: ScheduleBody }
   | { kind: 'food'; summary: string; body: FoodBody }
   | { kind: 'weight'; summary: string; date: string; body: { kg: number } }
-  | { kind: 'agenda'; date: string }
+  | { kind: 'agenda'; from: string; to: string; free: boolean }
 
 export type KnownFood = { name: string; kcal: number; protein_g: number }
-export type VoiceContext = { today: string; now: string; pos: string[]; accounts: string[]; foods: KnownFood[] }
+export type VoiceContext = { today: string; now: string; pos: string[]; accounts: string[]; foods: KnownFood[]; date?: string }
 
 const aliases: Record<string, string[]> = {
   makan: ['makan', 'minum', 'kopi', 'jajan', 'sarapan', 'makan siang', 'makan malam', 'snack', 'gofood', 'grabfood', 'shopeefood', 'warteg', 'nasi', 'galon'],
@@ -28,7 +29,11 @@ const aliases: Record<string, string[]> = {
 }
 
 const days = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu']
+const months = ['januari', 'februari', 'maret', 'april', 'mei', 'juni', 'juli', 'agustus', 'september', 'oktober', 'november', 'desember']
+const datePattern = new RegExp(`(?:(?:tanggal|tgl)\\s+)?\\b(\\d{1,2})\\s+(${months.join('|')})\\b|(?:tanggal|tgl)\\s+(\\d{1,2})\\b`)
+const timePattern = /(?:jam|pukul)\s+(setengah\s+)?\d{1,2}([.:]\d{2})?(\s+(pagi|siang|sore|malam))?/g
 const rupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID')
+const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const has = (text: string, word: string) => new RegExp(`(^|[^a-z0-9])${escape(word)}($|[^a-z0-9])`).test(text)
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -45,7 +50,7 @@ const dayLabel = (date: string, today: string) => {
   if (date === shiftDate(today, 1)) return 'besok'
   if (date === shiftDate(today, -1)) return 'kemarin'
   const d = new Date(`${date}T00:00:00Z`)
-  return `${days[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth() + 1}`
+  return `${days[d.getUTCDay()]} ${d.getUTCDate()} ${capital(months[d.getUTCMonth()]!)}`
 }
 
 const digitWords: Record<string, number> = { nol: 0, satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9 }
@@ -149,25 +154,25 @@ export function findTime(text: string) {
   return hour * 60 + minute
 }
 
-export function findDate(text: string, today: string) {
+export function findDate(text: string, today: string, fallback = today) {
+  if (has(text, 'hari ini') || has(text, 'nanti')) return today
   if (has(text, 'lusa')) return shiftDate(today, 2)
   if (has(text, 'besok')) return shiftDate(today, 1)
   if (has(text, 'kemarin')) return shiftDate(today, -1)
-  const dayOfMonth = text.match(/(?:tanggal|tgl)\s+(\d{1,2})/)
-  if (dayOfMonth) {
-    const n = Number(dayOfMonth[1])
-    const month = today.slice(0, 7)
-    const candidate = `${month}-${pad(n)}`
-    if (candidate >= today) return candidate
-    const next = new Date(`${month}-01T00:00:00Z`)
-    next.setUTCMonth(next.getUTCMonth() + 1)
-    return `${next.toISOString().slice(0, 7)}-${pad(n)}`
+  const spoken = text.match(datePattern)
+  if (spoken) {
+    const day = Number(spoken[1] ?? spoken[3])
+    for (let offset = 0; offset <= 12; offset++) {
+      const d = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 + offset, day))
+      const date = d.toISOString().slice(0, 10)
+      if (d.getUTCDate() === day && date >= today && (!spoken[2] || months[d.getUTCMonth()] === spoken[2])) return date
+    }
   }
   const todayIndex = new Date(`${today}T00:00:00Z`).getUTCDay()
   for (const [index, name] of days.entries()) {
     if (has(text, name)) return shiftDate(today, ((index - todayIndex + 7) % 7) || 7)
   }
-  return today
+  return fallback
 }
 
 const subscriptionNames = ['ai', 'a i', 'artificial intelligence', 'artificial inteligence', 'artifisial intelijen', 'artifisial inteligensi', 'kecerdasan buatan', 'langganan', 'subscription', 'subskripsi']
@@ -229,16 +234,33 @@ const moduleOf = (text: string) =>
   : /\b(bayar|tagihan|cicilan|nabung)\b/.test(text) ? 'keuangan'
   : 'umum'
 
+const rangePattern = /(?:jam|pukul)\s+((?:setengah\s+)?\d{1,2}(?:[.:]\d{2})?)(?:\s+(pagi|siang|sore|malam))?\s*(?:sampai|sampe|hingga|-)\s*(?:(?:jam|pukul)\s+)?((?:setengah\s+)?\d{1,2}(?:[.:]\d{2})?)(?:\s+(pagi|siang|sore|malam))?(?!\s*(?:menit|jam))/
+
+function findRange(text: string) {
+  const match = text.match(rangePattern)
+  if (!match) return null
+  const [whole, from, fromPeriod, to, toPeriod] = match
+  const start = findTime(`jam ${from} ${fromPeriod ?? toPeriod ?? ''}`)
+  const end = findTime(`jam ${to} ${toPeriod ?? ''}`)
+  if (start == null || end == null) return null
+  const finish = end > start ? end : end + 720
+  return finish > start && finish <= 1440 ? { whole, start, durationMin: finish - start } : null
+}
+
 function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
-  const date = findDate(rest, ctx.today)
-  const start = findTime(rest)
-  const duration = rest.match(/(?:selama\s+)?(\d{1,3})\s*(menit|jam)\b/)
-  const durationMin = duration ? Number(duration[1]) * (duration[2] === 'jam' ? 60 : 1) : 60
-  const title = rest
-    .replace(/(?:selama\s+)?\d{1,3}\s*(menit|jam)\b/g, ' ')
-    .replace(/(?:jam|pukul)\s+(setengah\s+)?\d{1,2}([.:]\d{2})?(\s+(pagi|siang|sore|malam))?/g, ' ')
+  const date = findDate(rest, ctx.today, ctx.date)
+  const undated = rest.replace(datePattern, ' ')
+  const range = findRange(undated)
+  const start = range ? range.start : findTime(undated)
+  const timeless = undated
+    .replace(range?.whole ?? '', ' ')
+    .replace(timePattern, ' ')
     .replace(/(?<![\d.,])\d{1,2}[:.]\d{2}(?![\d.,])/g, ' ')
-    .replace(/(?:tanggal|tgl)\s+\d{1,2}/g, ' ')
+  const duration = timeless.match(/(?:selama\s+)?(\d{1,3})\s*(menit|jam)\b/)
+  const durationMin = range ? range.durationMin : duration ? Number(duration[1]) * (duration[2] === 'jam' ? 60 : 1) : 60
+  const title = timeless
+    .replace(/(?:selama\s+)?\d{1,3}\s*(menit|jam)\b/g, ' ')
+    .replace(/(^|\s)(?:di\s+)?(?:tanggal|tgl|hari|jam)\s+(?:segitu|itu|tersebut)(?=\s|$)/g, ' ')
     .replace(new RegExp(`(^|\\s)(hari ini|nanti|besok|lusa|(hari\\s+)?(${days.join('|')}))(?=\\s|$)`, 'g'), ' ')
     .replace(/^\s*(?:(?:baru|saya|aku|untuk|buat|:)\s+)+/, '')
     .replace(/\s+/g, ' ')
@@ -252,7 +274,6 @@ function schedule(rest: string, ctx: VoiceContext): VoiceAction | string {
 
 const decimal = (digits: string) => Number(/^\d{1,3}(\.\d{3})+$/.test(digits) ? digits.replace(/\./g, '') : digits.replace(',', '.'))
 const shown = (n: number) => String(n).replace('.', ',')
-const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1)
 const pastDay = (text: string, today: string) => (has(text, 'kemarin') ? shiftDate(today, -1) : today)
 
 function weight(text: string, ctx: VoiceContext): VoiceAction | string {
@@ -309,24 +330,72 @@ function food(text: string, ctx: VoiceContext): VoiceAction | string | null {
 const planVerbs = '(?:(?:saya|aku|mau|ingin|pengen)\\s+)*(?:(?:menambah|tambah|buat|bikin|masuk|catat|atur|pasang|set)(?:kan|in|an)?\\s+)?'
 const planPattern = new RegExp(`^${planVerbs}(?:jadwal(?:kan|in)?|ingat(?:kan|in)|ingetin|reminder|pengingat|agenda)(?=[\\s:,]|$)\\s*(.*)$`)
 
-function asksAgenda(text: string) {
-  if (!/\b(jadwal|agenda)(ku|nya)?\b/.test(text)) return false
-  const rest = text
-    .replace(/\b(jadwal|agenda)(ku|nya)?\b/g, ' ')
-    .replace(/(?:tanggal|tgl)\s+\d{1,2}/g, ' ')
-    .replace(new RegExp(`\\b(hari ini|hari|besok|lusa|kemarin|${days.join('|')})\\b`, 'g'), ' ')
-    .replace(/\b(apa|saja|aja|ada|berapa|saya|aku|gue|untuk|buat|di|yang|dong|ya|lihat|cek|bacakan|bacain|sebutkan|sebutin|kasih tahu|kasih tau)\b/g, ' ')
-    .replace(/[\s,.]+/g, '')
-  return rest === '' && !/^(jadwal|agenda)$/.test(text)
+const freeWords = /\b(kosong|luang|senggang)(nya)?\b/
+const questionWords = /\b(apa|saja|aja|ada|berapa|saya|aku|gue|untuk|buat|di|yang|dong|ya|sih|lihat|cek|bacakan|bacain|sebutkan|sebutin|kasih tahu|kasih tau|kapan|mana|waktu|jam|hari|dan|atau|tidak|enggak|nggak|gak|penuh|terisi|sibuk|isinya|semua|semuanya|gimana|bagaimana|bisa|ke depan|depan|ini|itu)\b/g
+const spanWords = /\b(minggu ini|minggu depan|seminggu|mingguan|(?:7|1) (?:hari|minggu))\b/
+
+function findSpan(text: string, ctx: VoiceContext) {
+  const { today } = ctx
+  const single = findDate(text, today, ctx.date)
+  const span = /\bhari minggu\b/.test(text) ? null : text.match(spanWords)?.[1]
+  if (!span) return { from: single, to: single }
+  const toSunday = (7 - new Date(`${today}T00:00:00Z`).getUTCDay()) % 7
+  if (span === 'minggu ini') return { from: today, to: shiftDate(today, toSunday) }
+  if (span === 'minggu depan') return { from: shiftDate(today, toSunday + 1), to: shiftDate(today, toSunday + 7) }
+  return { from: today, to: shiftDate(today, 6) }
 }
 
-export function agendaText(date: string, today: string, items: { title: string; startTime: string | null; status: string }[]) {
-  const day = capital(dayLabel(date, today))
-  const list = items
+function agenda(text: string, ctx: VoiceContext): VoiceAction | null {
+  const free = freeWords.test(text)
+  if (!free && !/\b(jadwal|agenda)(ku|nya)?\b/.test(text)) return null
+  if (/^(jadwal|agenda)$/.test(text)) return null
+  const rest = (free ? text.replace(timePattern, ' ') : text)
+    .replace(/\b(jadwal|agenda)(ku|nya)?\b/g, ' ')
+    .replace(new RegExp(freeWords, 'g'), ' ')
+    .replace(spanWords, ' ')
+    .replace(datePattern, ' ')
+    .replace(new RegExp(`\\b(hari ini|besok|lusa|kemarin|${days.join('|')})\\b`, 'g'), ' ')
+    .replace(questionWords, ' ')
+    .replace(/[\s,.]+/g, '')
+  return rest === '' ? { kind: 'agenda', ...findSpan(text, ctx), free } : null
+}
+
+const MIN_GAP = 30
+
+export function agendaText(span: { from: string; to: string; free: boolean }, clock: { today: string; now: string }, items: Item[], settings: PlannerSettings) {
+  const active = items
     .filter(i => i.status !== 'digeser' && i.status !== 'dilewati')
     .sort((a, b) => (a.startTime ?? '99').localeCompare(b.startTime ?? '99'))
+  const label = (date: string) => capital(dayLabel(date, clock.today))
+  const on = (date: string) => active.filter(i => i.date === date)
+
+  const busy = (list: Item[]) => list
     .map(i => `${i.startTime ? `jam ${i.startTime.slice(0, 5)} ` : ''}${i.title}${i.startTime ? '' : ' tanpa jam'}${i.status === 'selesai' ? ', sudah selesai' : ''}`)
-  return list.length ? `${day} ada ${list.length} jadwal: ${list.join('; ')}.` : `${day} tidak ada jadwal.`
+    .join('; ')
+
+  const free = (date: string) => {
+    const [h, m] = clock.now.split(':').map(Number)
+    const earliest = date === clock.today ? Math.ceil((h! * 60 + m!) / 5) * 5 : 0
+    const gaps = freeGaps(items, date, settings)
+      .map(gap => ({ start: Math.max(gap.start, earliest), end: gap.end }))
+      .filter(gap => gap.end - gap.start >= MIN_GAP)
+    if (!gaps.length) return 'sudah tidak ada jam kosong'
+    if (!on(date).some(i => i.startTime) && date !== clock.today) return 'kosong seharian'
+    return `kosong ${gaps.map(gap => `jam ${hhmm(gap.start)} sampai ${hhmm(gap.end)}`).join(', dan ')}`
+  }
+
+  if (span.from === span.to) {
+    const list = on(span.from)
+    if (span.free) return `${label(span.from)} ${free(span.from)}.${list.length ? ` Terisi: ${busy(list)}.` : ''}`
+    return list.length ? `${label(span.from)} ada ${list.length} jadwal: ${busy(list)}.` : `${label(span.from)} tidak ada jadwal.`
+  }
+
+  const dates: string[] = []
+  for (let date = span.from; date <= span.to; date = shiftDate(date, 1)) dates.push(date)
+  const empty = dates.filter(date => !on(date).length)
+  if (empty.length === dates.length) return `Semuanya kosong, dari ${dayLabel(span.from, clock.today)} sampai ${dayLabel(span.to, clock.today)}.`
+  const filled = dates.filter(date => on(date).length).map(date => `${label(date)} ${span.free ? free(date) : `ada ${busy(on(date))}`}.`)
+  return [...filled, empty.length ? `Yang tidak ada jadwal: ${empty.map(date => dayLabel(date, clock.today)).join(', ')}.` : ''].filter(Boolean).join(' ')
 }
 
 export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | string {
@@ -341,7 +410,8 @@ export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | stri
     return { kind: 'timesheet', summary: `Kegiatan hari ini: ${value}`, body: { action: 'entry', date: ctx.today, type: 'kegiatan', text: value } }
   }
 
-  if (asksAgenda(text)) return { kind: 'agenda', date: findDate(text, ctx.today) }
+  const asked = agenda(text, ctx)
+  if (asked) return asked
 
   const plan = text.match(planPattern)
   if (plan) return schedule(plan[1]!, ctx)
@@ -370,7 +440,7 @@ export function parseCommand(raw: string, ctx: VoiceContext): VoiceAction | stri
     return { kind: 'timesheet', summary: `Absen ${type} ${dayLabel(date, ctx.today)} jam ${hhmm(time)}`, body: { action: 'entry', date, type, time } }
   }
 
-  return 'Belum paham. Contoh: "makan 25 ribu", "makan nasi goreng 500 kalori", "berat badan 71,5", "jadwal hari ini apa", "transfer 1 juta ke Tabungan", "absen masuk jam 8", "kegiatan meeting klien", "jadwal lari besok jam 6 pagi".'
+  return 'Belum paham. Contoh: "makan 25 ribu", "makan nasi goreng 500 kalori", "berat badan 71,5", "jadwal minggu ini", "besok kosong jam berapa", "transfer 1 juta ke Tabungan", "absen masuk jam 8", "kegiatan meeting klien", "jadwal lari besok jam 6 pagi".'
 }
 
 export function parseBest(texts: string[], ctx: VoiceContext) {
@@ -383,7 +453,7 @@ export function parseBest(texts: string[], ctx: VoiceContext) {
   return first ?? 'Perintahnya kosong.'
 }
 
-const keywords = ['ribu', 'juta', 'rupiah', 'transfer', 'nabung', 'gaji', 'pemasukan', 'dadakan', 'absen', 'masuk', 'pulang', 'kegiatan', 'jadwal', 'ingatkan', 'besok', 'lusa', 'jam', 'setengah', 'sakit', 'izin', 'cuti', 'kalori', 'protein', 'gram', 'berat badan', 'tambahkan jadwal']
+const keywords = ['ribu', 'juta', 'rupiah', 'transfer', 'nabung', 'gaji', 'pemasukan', 'dadakan', 'absen', 'masuk', 'pulang', 'kegiatan', 'jadwal', 'ingatkan', 'besok', 'lusa', 'jam', 'setengah', 'sakit', 'izin', 'cuti', 'kalori', 'protein', 'gram', 'berat badan', 'tambahkan jadwal', 'minggu ini', 'minggu depan', 'kosong', 'tanggal']
 
 const json = 'application/json'
 
@@ -416,19 +486,22 @@ export function voiceRoutes() {
   })
 
   router.post('/hub/api/voice/parse', express.json(), async (req, res) => {
-    const { text, alternatives = [] } = req.body ?? {}
+    const { text, alternatives = [], date } = req.body ?? {}
     const valid = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 300
     if (!valid(text) || !Array.isArray(alternatives) || alternatives.length > 10 || !alternatives.every(valid)) {
       return res.status(400).json({ error: 'Isi perintah, maksimal 300 karakter.' })
     }
+    if (date !== undefined && (typeof date !== 'string' || !isDate(date))) return res.status(400).json({ error: 'Tanggal harus YYYY-MM-DD.' })
     const now = jakarta()
-    const today = now.slice(0, 10)
-    const result = parseBest([...new Set([text, ...alternatives])], { today, now: now.slice(11, 16), ...(await lists()) })
+    const clock = { today: now.slice(0, 10), now: now.slice(11, 16) }
+    const result = parseBest([...new Set([text, ...alternatives])], { ...clock, ...(await lists()), date })
     if (typeof result === 'string') return res.status(422).json({ error: result })
     const { action, heard } = result
     if (action.kind !== 'agenda') return res.json({ action: { ...action, send: route(action) }, heard })
-    const items = await (await scheduleStore()).itemsBetween(action.date, action.date)
-    res.json({ action: { kind: 'answer', summary: agendaText(action.date, today, items) }, heard })
+    const store = await scheduleStore()
+    const [items, settings] = await Promise.all([store.itemsBetween(action.from, action.to), store.settings()])
+    const answer = { kind: 'answer', summary: agendaText(action, clock, items, settings), ...(action.from === action.to ? { date: action.from } : {}) }
+    res.json({ action: answer, heard })
   })
   return router
 }

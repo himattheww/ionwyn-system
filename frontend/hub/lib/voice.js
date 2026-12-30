@@ -5,7 +5,7 @@ const blockedBrowser = /\bOPR\/|\bOPT\//.test(navigator.userAgent) || 'brave' in
 const unsupported = 'Browser ini tidak mendukung pengenal suara. Pakai Chrome atau Edge, atau ketik perintahnya.'
 
 export const canListen = native || (Boolean(Recognition) && !blockedBrowser)
-export const examples = 'makan 25 ribu · makan nasi goreng 500 kalori 20 gram protein · berat badan 71,5 · jadwal hari ini apa · transfer 1 juta ke Tabungan · absen masuk jam 8 · kegiatan meeting klien · jadwal lari besok jam 6 pagi'
+export const examples = 'makan 25 ribu · makan nasi goreng 500 kalori 20 gram protein · berat badan 71,5 · jadwal minggu ini · besok kosong jam berapa · transfer 1 juta ke Tabungan · absen masuk jam 8 · kegiatan meeting klien · jadwal lari besok jam 6 pagi'
 
 export async function send(url, type, body, method = 'POST') {
   const response = await fetch(url, { method, headers: { 'content-type': type }, body: JSON.stringify(body) })

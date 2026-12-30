@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { defaultSettings, type Item } from '../../jadwal/core/src/index.ts'
 import { agendaText, findAmount, parseBest, parseCommand, wordsToDigits, type VoiceContext } from './voice.ts'
 
 const ctx: VoiceContext = {
@@ -98,13 +99,49 @@ describe('parseCommand', () => {
   })
 
   it.each([
-    ['jadwal hari ini apa', '2026-11-19'],
-    ['jadwalku hari ini', '2026-11-19'],
-    ['hari ini ada jadwal apa aja', '2026-11-19'],
-    ['jadwal besok', '2026-11-20'],
-    ['cek jadwal sabtu', '2026-11-21']
-  ])('reads the agenda question "%s"', (text, date) => {
-    expect(parseCommand(text, ctx)).toEqual({ kind: 'agenda', date })
+    ['jadwal hari ini apa', '2026-11-19', '2026-11-19', false],
+    ['jadwalku hari ini', '2026-11-19', '2026-11-19', false],
+    ['hari ini ada jadwal apa aja', '2026-11-19', '2026-11-19', false],
+    ['jadwal besok', '2026-11-20', '2026-11-20', false],
+    ['cek jadwal sabtu', '2026-11-21', '2026-11-21', false],
+    ['jadwal minggu ini', '2026-11-19', '2026-11-22', false],
+    ['jadwal minggu depan apa aja', '2026-11-23', '2026-11-29', false],
+    ['jadwal seminggu ke depan', '2026-11-19', '2026-11-25', false],
+    ['cek jadwal minggu ini mana yang kosong dan mana yang enggak', '2026-11-19', '2026-11-22', true],
+    ['minggu ini aku kosong kapan', '2026-11-19', '2026-11-22', true],
+    ['minggu depan yang kosong mana yang tidak kosong mana', '2026-11-23', '2026-11-29', true],
+    ['hari minggu kosong jam berapa', '2026-11-22', '2026-11-22', true],
+    ['tanggal 27 kosong jam berapa', '2026-11-27', '2026-11-27', true],
+    ['tanggal 27 jam 10 pagi kosong nggak', '2026-11-27', '2026-11-27', true],
+    ['jadwal 2 januari', '2027-01-02', '2027-01-02', false]
+  ])('reads the agenda question "%s"', (text, from, to, free) => {
+    expect(parseCommand(text, ctx)).toEqual({ kind: 'agenda', from, to, free })
+  })
+
+  it('adds a schedule on the date that was just discussed', () => {
+    const asked = { ...ctx, date: '2026-11-27' }
+    const add = (text: string) => parseCommand(text, asked)
+    expect(add('tambahkan jadwal meeting klien jam 10 pagi')).toMatchObject({ body: { title: 'Meeting klien', date: '2026-11-27', startTime: '10:00' } })
+    expect(add('tambahkan jadwal meeting di hari itu jam 1 siang')).toMatchObject({ body: { title: 'Meeting', date: '2026-11-27', startTime: '13:00' } })
+    expect(add('tambahkan jadwal lari besok jam 6 pagi')).toMatchObject({ body: { date: '2026-11-20' } })
+    expect(add('tambahkan jadwal lari hari ini jam 5 sore')).toMatchObject({ body: { date: '2026-11-19' } })
+  })
+
+  it.each([
+    ['tambahkan jadwal kegiatan tanggal 27 jam 10 pagi', '10:00', 60],
+    ['tambahkan jadwal kegiatan tanggal 27 jam 10 sampai jam 12', '10:00', 120],
+    ['tambahkan jadwal kegiatan tanggal 27 jam 7 sampai 9 malam', '19:00', 120],
+    ['tambahkan jadwal kegiatan tanggal 27 jam 10 pagi sampai jam 1 siang', '10:00', 180],
+    ['tambahkan jadwal kegiatan tanggal 27 jam 11 sampai 1', '11:00', 120],
+    ['tambahkan jadwal kegiatan tanggal 27 jam 10 selama 2 jam', '10:00', 120],
+    ['tambahkan jadwal kegiatan 27 november jam 9.30 selama 45 menit', '09:30', 45]
+  ])('reads date, time and length of "%s"', (text, startTime, durationMin) => {
+    expect(body(text)).toMatchObject({ title: 'Kegiatan', date: '2026-11-27', startTime, durationMin, kind: 'fixed' })
+  })
+
+  it('reads dates with a month name', () => {
+    expect(body('jadwal servis motor tanggal 2 januari jam 9 pagi')).toMatchObject({ title: 'Servis motor', date: '2027-01-02', startTime: '09:00' })
+    expect(body('jadwal bayar kos tanggal 31')).toMatchObject({ date: '2026-12-31' })
   })
 
   it.each(['tambah jadwal', 'tambahkan jadwal besok', 'jadwal'])('asks for the title of "%s"', text => {
@@ -142,15 +179,32 @@ describe('parseCommand', () => {
 })
 
 describe('agendaText', () => {
-  it('lists active items by time', () => {
-    const items = [
-      { title: 'Belajar', startTime: null, status: 'terencana' },
-      { title: 'Meeting', startTime: '10:00', status: 'terencana' },
-      { title: 'Lari', startTime: '06:00', status: 'selesai' },
-      { title: 'Gym', startTime: '07:00', status: 'dilewati' }
-    ]
-    expect(agendaText('2026-11-19', '2026-11-19', items)).toBe('Hari ini ada 3 jadwal: jam 06:00 Lari, sudah selesai; jam 10:00 Meeting; Belajar tanpa jam.')
-    expect(agendaText('2026-11-20', '2026-11-19', [])).toBe('Besok tidak ada jadwal.')
+  const clock = { today: '2026-11-19', now: '08:03' }
+  const settings = { ...defaultSettings, quietStart: '22:00', quietEnd: '06:00' }
+  const item = (date: string, startTime: string | null, title: string, durationMin = 60, status = 'terencana') => ({ date, startTime, title, durationMin, status }) as Item
+  const items = [
+    item('2026-11-19', null, 'Belajar'),
+    item('2026-11-19', '10:00', 'Meeting', 120),
+    item('2026-11-19', '06:00', 'Lari', 60, 'selesai'),
+    item('2026-11-19', '15:00', 'Gym', 60, 'dilewati'),
+    item('2026-11-21', '09:00', 'Servis motor', 90)
+  ]
+  const ask = (from: string, to: string, free: boolean, list = items) => agendaText({ from, to, free }, clock, list, settings)
+
+  it('lists one day', () => {
+    expect(ask('2026-11-19', '2026-11-19', false)).toBe('Hari ini ada 3 jadwal: jam 06:00 Lari, sudah selesai; jam 10:00 Meeting; Belajar tanpa jam.')
+    expect(ask('2026-11-20', '2026-11-20', false)).toBe('Besok tidak ada jadwal.')
+  })
+
+  it('lists free hours of one day', () => {
+    expect(ask('2026-11-19', '2026-11-19', true)).toBe('Hari ini kosong jam 08:05 sampai 10:00, dan jam 12:00 sampai 22:00. Terisi: jam 06:00 Lari, sudah selesai; jam 10:00 Meeting; Belajar tanpa jam.')
+    expect(ask('2026-11-20', '2026-11-20', true)).toBe('Besok kosong seharian.')
+  })
+
+  it('sums up a week', () => {
+    expect(ask('2026-11-20', '2026-11-22', true)).toBe('Sabtu 21 November kosong jam 06:00 sampai 09:00, dan jam 10:30 sampai 22:00. Yang tidak ada jadwal: besok, minggu 22 November.')
+    expect(ask('2026-11-20', '2026-11-22', false)).toBe('Sabtu 21 November ada jam 09:00 Servis motor. Yang tidak ada jadwal: besok, minggu 22 November.')
+    expect(ask('2026-11-20', '2026-11-22', true, [])).toBe('Semuanya kosong, dari besok sampai minggu 22 November.')
   })
 })
 
