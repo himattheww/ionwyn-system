@@ -93,7 +93,7 @@ export function mcpAuth({ baseUrl, secret, isOwner }: Options) {
         resource: params.resource?.href,
         exp: Date.now() + 10 * 60_000,
       })
-      res.type('html').send(consentPage(client.client_name ?? 'Aplikasi tanpa nama', request))
+      res.type('html').send(consentPage(client.client_name ?? 'Aplikasi tanpa nama', new URL(params.redirectUri).host, request))
     },
 
     async challengeForAuthorizationCode(client, code) {
@@ -176,7 +176,7 @@ export function mcpAuth({ baseUrl, secret, isOwner }: Options) {
   return { router, bearer }
 }
 
-function consentPage(clientName: string, request: string) {
+function consentPage(clientName: string, host: string, request: string) {
   return `<!doctype html>
 <html lang="id">
   <head>
@@ -191,7 +191,8 @@ function consentPage(clientName: string, request: string) {
     <main class="sign-in">
       <p class="eyebrow">Ionwyn</p>
       <h1>Izinkan akses?</h1>
-      <p class="muted"><strong>${escapeHtml(clientName)}</strong> meminta izin membaca dan mengubah data Ionwyn: Beranda, Jadwal, Catatan Malam, Fitness, Learn, Leveling, Keuangan, dan Timesheet. Menghapus data tetap hanya bisa dari aplikasi.</p>
+      <p class="muted"><strong>${escapeHtml(clientName)}</strong> meminta izin membaca dan mengubah data Ionwyn: Beranda, Jadwal, Catatan Malam, Fitness, Learn, Leveling, Keuangan, dan Timesheet. Izin ini juga bisa menghapus transaksi Keuangan. Data lain hanya bisa dihapus dari aplikasi.</p>
+      <p class="muted">Akses dikirim ke <strong>${escapeHtml(host)}</strong>. Tolak kalau kamu tidak sedang menghubungkan aplikasi ini.</p>
       <form method="post" action="/consent" class="sign-in-form">
         <input type="hidden" name="request" value="${escapeHtml(request)}" />
         <button class="btn btn-primary" name="decision" value="allow" type="submit">Izinkan</button>
