@@ -38,6 +38,7 @@ describe('findAmount', () => {
 describe('parseCommand', () => {
   it('reads an expense with pos alias, account and dadakan flag', () => {
     expect(body('Bensin 20 ribu dari Utama')).toMatchObject({ type: 'expense', amount: 20_000, pos: 'Transportasi', account: 'Utama', unplanned: false })
+    expect(body('makan dari utama 25 ribu')).toMatchObject({ type: 'expense', amount: 25_000, pos: 'Makan', account: 'Utama' })
     expect(body('beli obat 35rb dadakan')).toMatchObject({ pos: 'Kebutuhan pribadi', unplanned: true })
     expect(body('makan siang 30 ribu')).toMatchObject({ pos: 'Makan' })
     expect(body('grabfood 45 ribu')).toMatchObject({ pos: 'Makan' })

@@ -4,12 +4,6 @@ export const canWake = nativeWake || Boolean(navigator.mediaDevices?.getUserMedi
 
 const callNative = method => capacitor.nativePromise('Wake', method, {})
 
-export async function popupAllowed() {
-  return (await callNative('popup')).popup
-}
-
-export const allowPopup = () => callNative('allowPopup')
-
 function nativeWakeWord({ onState }) {
   let enabled = false
   let paused = false
